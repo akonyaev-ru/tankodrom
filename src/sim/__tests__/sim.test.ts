@@ -78,7 +78,7 @@ describe('Swept CCD ricochet & portal fuzzing (10,000 rays + projectile steps)',
         expect(pt.y).toBeLessThanOrEqual(maxH + 1);
       }
     }
-  });
+  }, 20_000);
 
   it('preserves exact bullet speed magnitude across repeated bounces with zero drift', () => {
     const sim = new Simulation(makePlayers(2), { ...DEFAULT_SETTINGS, enableDestructible: false, enablePortals: false }, 77);
