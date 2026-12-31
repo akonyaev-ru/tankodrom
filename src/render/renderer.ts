@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type {
   Maze,
   SimEvent,
@@ -12,6 +16,7 @@ import type { BackdropTheme } from '../ui/storage';
 import {
   createBackdropTexture,
   createBoostTexture,
+  createCobblePatioTexture,
   createContactShadowTexture,
   createCrateIconTexture,
   createGlowSpriteTexture,
@@ -54,22 +59,23 @@ interface DebrisParticle {
 
 // 1:1 visual-to-physics alignment: WALL_HALF = 7 -> full wall thickness = 14
 const WALL_HEIGHT = 34;
-const POST_HEIGHT = 38;
+const POST_HEIGHT = 39;
 const VISUAL_WALL_THICK = 14;
 
 /**
- * High-craft 2.5D PBR Diorama Renderer:
- * - 3 cohesive environments (`courtyard` sunlit park, `studio` bright pastel cyclorama, `evening` warm dusk)
- *   where background, arena floor, walls, and lighting share one unified color temperature (zero clashing!)
- * - Baked soft contact Ambient Occlusion creases under every wall & post on `FloorDecalSurface`
- * - True 3D sculpted staggered terracotta bricks (`RoundedBoxGeometry` individual bricks!) with jagged 1-HP breach
- * - Sculpted chamfered glossy ABS toy tanks (`ExtrudeGeometry` beveled hull + suspension pitch + live weapon attachments)
- * - Additive-blended radial glow sprites for bullets, muzzle flashes, ricochets, and explosions.
+ * Studio-grade 2.5D PBR Diorama Renderer:
+ * - Selective UnrealBloomPass via EffectComposer (emissive portals, bullets, lasers, explosions bloom softly!)
+ * - Lush rounded toy-park courtyard (cobblestone terrace, multi-sphere Link's-Awakening trees, flowering bushes,
+ *   wooden fences, supply crates, barrels), plus bright Architectural Studio & cohesive Evening Dusk modes
+ * - Two-tone architectural solid walls with base plinths & corner steel caps + true 3D staggered terracotta bricks
+ * - Hero toy tanks with molded individual tread ribs, player floor ring halo, suspension pitch, and live weapon gear.
  */
 export class ToyDioramaRenderer {
   public readonly renderer: THREE.WebGLRenderer;
   public readonly scene: THREE.Scene;
   public readonly camera: THREE.PerspectiveCamera;
+  private readonly composer: EffectComposer;
+  private readonly bloomPass: UnrealBloomPass;
 
   private readonly container: HTMLElement;
   private readonly backdropGroup = new THREE.Group();
@@ -103,13 +109,15 @@ export class ToyDioramaRenderer {
   private readonly arenaRimMat: THREE.MeshPhysicalMaterial;
   private readonly arenaChassisMat: THREE.MeshStandardMaterial;
   private readonly solidWallMat: THREE.MeshPhysicalMaterial;
+  private readonly solidPlinthMat: THREE.MeshStandardMaterial;
   private readonly solidPostMat: THREE.MeshPhysicalMaterial;
   private readonly solidCapMat: THREE.MeshStandardMaterial;
-  private readonly brickShades: THREE.MeshStandardMaterial[];
+  private readonly brickShades: THREE.MeshPhysicalMaterial[];
   private readonly mortarCoreMat: THREE.MeshStandardMaterial;
   private readonly contactShadowMat: THREE.MeshBasicMaterial;
   private readonly glowTex: THREE.CanvasTexture;
   private readonly meadowTex: THREE.CanvasTexture;
+  private readonly cobbleTex: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture };
   private readonly rubberMat: THREE.MeshStandardMaterial;
   private readonly chromeMat: THREE.MeshStandardMaterial;
   private readonly bulletGoldMat: THREE.MeshStandardMaterial;
@@ -155,7 +163,7 @@ export class ToyDioramaRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
@@ -164,36 +172,53 @@ export class ToyDioramaRenderer {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environment = envTex;
-    this.scene.environmentIntensity = 0.36;
+    this.scene.environmentIntensity = 0.26;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(29, 16 / 9, 50, 4400);
+    this.camera = new THREE.PerspectiveCamera(29, 16 / 9, 50, 4600);
 
-    this.hemiLight = new THREE.HemisphereLight('#FFFDF4', '#6E8562', 0.48);
+    // True HDR + 4x MSAA post-processing pipeline: RenderPass -> selective UnrealBloomPass -> OutputPass
+    const rt = new THREE.WebGLRenderTarget(
+      Math.max(320, container.clientWidth),
+      Math.max(240, container.clientHeight),
+      { type: THREE.HalfFloatType, samples: 4 },
+    );
+    this.composer = new EffectComposer(this.renderer, rt);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(320, container.clientWidth), Math.max(240, container.clientHeight)),
+      0.38, // punchy emissive bloom strength
+      0.46, // crisp tight glow spread
+      1.65, // strictly above sunlit diffuse white so ONLY HDR emissives bloom (zero milky washout!)
+    );
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
+
+    this.hemiLight = new THREE.HemisphereLight('#FFFDF4', '#4E6E46', 0.4);
     this.scene.add(this.hemiLight);
 
-    const sun = new THREE.DirectionalLight('#FFF5DF', 2.35);
-    sun.position.set(-420, 560, -260);
+    const sun = new THREE.DirectionalLight('#FFF3D8', 1.85);
+    sun.position.set(-440, 560, -280);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
     sun.shadow.camera.near = 180;
-    sun.shadow.camera.far = 2000;
-    sun.shadow.camera.left = -820;
-    sun.shadow.camera.right = 820;
-    sun.shadow.camera.top = 820;
-    sun.shadow.camera.bottom = -820;
+    sun.shadow.camera.far = 2200;
+    sun.shadow.camera.left = -920;
+    sun.shadow.camera.right = 920;
+    sun.shadow.camera.top = 920;
+    sun.shadow.camera.bottom = -920;
     sun.shadow.bias = -0.00045;
     sun.shadow.normalBias = 1.4;
     sun.shadow.radius = 2.6;
     this.scene.add(sun);
     this.sunLight = sun;
 
-    this.rimLight = new THREE.DirectionalLight('#CFE5FF', 0.3);
-    this.rimLight.position.set(640, 340, 420);
+    this.rimLight = new THREE.DirectionalLight('#CFE5FF', 0.32);
+    this.rimLight.position.set(660, 340, 440);
     this.scene.add(this.rimLight);
 
-    this.flashLight = new THREE.PointLight('#FDBA74', 0, 260, 2);
+    this.flashLight = new THREE.PointLight('#FDBA74', 0, 280, 2);
     this.scene.add(this.flashLight);
 
     this.worldGroup.add(
@@ -206,11 +231,11 @@ export class ToyDioramaRenderer {
     );
     this.scene.add(this.worldGroup);
 
-    // Sculpted chamfered toy-tank hull silhouette (smooth beveled ExtrudeGeometry!)
+    // Sculpted chamfered toy-tank hull silhouette
     const hullShape = new THREE.Shape();
     const hw = 18;
     const hh = 11.5;
-    const cr = 4.2;
+    const cr = 4.5;
     hullShape.moveTo(-hw + cr, -hh);
     hullShape.lineTo(hw - cr, -hh);
     hullShape.quadraticCurveTo(hw, -hh, hw, -hh + cr);
@@ -224,8 +249,8 @@ export class ToyDioramaRenderer {
     this.tankHullGeo = new THREE.ExtrudeGeometry(hullShape, {
       depth: 8.2,
       bevelEnabled: true,
-      bevelThickness: 2.2,
-      bevelSize: 2.0,
+      bevelThickness: 2.3,
+      bevelSize: 2.1,
       bevelSegments: 3,
       curveSegments: 8,
     });
@@ -235,53 +260,57 @@ export class ToyDioramaRenderer {
     // Shared materials
     this.arenaRimMat = new THREE.MeshPhysicalMaterial({
       color: '#F2E9D8',
-      roughness: 0.42,
+      roughness: 0.4,
       metalness: 0.03,
-      clearcoat: 0.32,
-      clearcoatRoughness: 0.3,
+      clearcoat: 0.34,
+      clearcoatRoughness: 0.28,
     });
     this.arenaChassisMat = new THREE.MeshStandardMaterial({
-      color: '#5C6875',
+      color: '#4B5766',
       roughness: 0.54,
-      metalness: 0.1,
+      metalness: 0.12,
     });
 
     const wallTex = createSolidWallTexture(initialBackdrop === 'evening');
     this.solidWallMat = new THREE.MeshPhysicalMaterial({
       map: wallTex.map,
       bumpMap: wallTex.bumpMap,
-      bumpScale: 1.1,
-      roughness: 0.42,
+      bumpScale: 1.2,
+      roughness: 0.4,
       metalness: 0.06,
-      clearcoat: 0.28,
-      clearcoatRoughness: 0.32,
+      clearcoat: 0.3,
+      clearcoatRoughness: 0.3,
+    });
+    this.solidPlinthMat = new THREE.MeshStandardMaterial({
+      color: '#2B3542',
+      roughness: 0.56,
+      metalness: 0.14,
     });
     this.solidPostMat = new THREE.MeshPhysicalMaterial({
-      color: '#647384',
-      roughness: 0.36,
-      metalness: 0.08,
-      clearcoat: 0.36,
-      clearcoatRoughness: 0.26,
+      color: '#4D5B6B',
+      roughness: 0.34,
+      metalness: 0.1,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.22,
     });
     this.solidCapMat = new THREE.MeshStandardMaterial({
       color: '#7A8A9C',
-      roughness: 0.32,
-      metalness: 0.14,
+      roughness: 0.28,
+      metalness: 0.24,
     });
 
-    // 4 warm terracotta shades for true 3D individual bricks!
-    this.brickShades = ['#CE5C2E', '#DC6838', '#BA4E25', '#D26032'].map(
+    this.brickShades = ['#BA4B1F', '#C95727', '#9F3C17', '#BE4F22'].map(
       (hex) =>
         new THREE.MeshPhysicalMaterial({
           color: hex,
-          roughness: 0.62,
+          roughness: 0.56,
           metalness: 0.02,
-          clearcoat: 0.16,
-          clearcoatRoughness: 0.48,
+          clearcoat: 0.2,
+          clearcoatRoughness: 0.42,
         }),
     );
     this.mortarCoreMat = new THREE.MeshStandardMaterial({
-      color: '#462011',
+      color: '#3A170A',
       roughness: 0.92,
       metalness: 0,
     });
@@ -293,36 +322,38 @@ export class ToyDioramaRenderer {
     });
     this.glowTex = createGlowSpriteTexture();
     this.meadowTex = createMeadowGroundTexture();
+    this.cobbleTex = createCobblePatioTexture();
 
     this.rubberMat = new THREE.MeshStandardMaterial({
-      color: '#1D222A',
-      roughness: 0.86,
-      metalness: 0.04,
+      color: '#1C2129',
+      roughness: 0.85,
+      metalness: 0.05,
     });
     this.chromeMat = new THREE.MeshStandardMaterial({
-      color: '#D5DEE8',
-      roughness: 0.2,
-      metalness: 0.82,
-    });
-    this.bulletGoldMat = new THREE.MeshStandardMaterial({
-      color: '#FDE047',
-      emissive: '#EA580C',
-      emissiveIntensity: 0.6,
-      metalness: 0.72,
+      color: '#DCE4EE',
       roughness: 0.18,
+      metalness: 0.85,
+    });
+    // High HDR emissive intensity (> 1.65 threshold) triggers crisp selective UnrealBloomPass!
+    this.bulletGoldMat = new THREE.MeshStandardMaterial({
+      color: '#FEF08A',
+      emissive: '#F59E0B',
+      emissiveIntensity: 3.1,
+      metalness: 0.5,
+      roughness: 0.16,
     });
     this.fragMat = new THREE.MeshStandardMaterial({
-      color: '#F97316',
+      color: '#FDBA74',
       emissive: '#EA580C',
-      emissiveIntensity: 0.65,
-      roughness: 0.28,
-      metalness: 0.18,
+      emissiveIntensity: 3.3,
+      roughness: 0.22,
+      metalness: 0.14,
     });
     this.homingMat = new THREE.MeshStandardMaterial({
       color: '#F8FAFC',
       emissive: '#EF4444',
-      emissiveIntensity: 0.38,
-      roughness: 0.25,
+      emissiveIntensity: 2.4,
+      roughness: 0.24,
       metalness: 0.28,
     });
     this.boostMat = new THREE.MeshBasicMaterial({
@@ -333,13 +364,13 @@ export class ToyDioramaRenderer {
     this.portalCyanVortexMat = new THREE.MeshBasicMaterial({
       map: createPortalVortexTexture('cyan'),
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.95,
       depthWrite: false,
     });
     this.portalMagentaVortexMat = new THREE.MeshBasicMaterial({
       map: createPortalVortexTexture('magenta'),
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.95,
       depthWrite: false,
     });
 
@@ -352,7 +383,7 @@ export class ToyDioramaRenderer {
     for (const w of weapons) {
       const topMat = new THREE.MeshStandardMaterial({
         map: createCrateIconTexture(w),
-        roughness: 0.3,
+        roughness: 0.28,
         metalness: 0.04,
       });
       this.crateMats.set(w, [crateSide, crateSide, topMat, crateSide, crateSide, crateSide]);
@@ -391,45 +422,94 @@ export class ToyDioramaRenderer {
 
     if (theme === 'courtyard') {
       this.hemiLight.color.set('#FFFDF5');
-      this.hemiLight.groundColor.set('#6E9364');
-      this.hemiLight.intensity = 0.5;
-      this.sunLight.color.set('#FFF4DC');
-      this.sunLight.intensity = 2.3;
-      this.rimLight.color.set('#CBE4FF');
-      this.rimLight.intensity = 0.28;
-      this.arenaRimMat.color.set('#EFE6D5');
-      this.arenaChassisMat.color.set('#5A6673');
-      this.solidPostMat.color.set('#647486');
-      this.solidCapMat.color.set('#7C8C9E');
-      this.scene.fog = new THREE.Fog('#75A66D', 1550, 2900);
+      this.hemiLight.groundColor.set('#4E6E46');
+      this.hemiLight.intensity = 0.4;
+      this.sunLight.color.set('#FFF3D8');
+      this.sunLight.intensity = 1.85;
+      this.rimLight.color.set('#C7E0FF');
+      this.rimLight.intensity = 0.26;
+      this.bloomPass.threshold = 1.65;
+      this.bloomPass.strength = 0.38;
+      this.bloomPass.radius = 0.46;
+      this.arenaRimMat.color.set('#E8DEC9');
+      this.arenaChassisMat.color.set('#3E4A59');
+      this.solidPlinthMat.color.set('#2B3542');
+      this.solidPostMat.color.set('#4D5B6B');
+      this.solidCapMat.color.set('#7A8A9C');
+      this.scene.fog = new THREE.Fog('#5E8F58', 2500, 4400);
     } else if (theme === 'studio') {
       this.hemiLight.color.set('#FFFFFF');
-      this.hemiLight.groundColor.set('#B4C1D0');
-      this.hemiLight.intensity = 0.54;
-      this.sunLight.color.set('#FFF7E8');
-      this.sunLight.intensity = 2.15;
+      this.hemiLight.groundColor.set('#9EADB8');
+      this.hemiLight.intensity = 0.46;
+      this.sunLight.color.set('#FFF6E6');
+      this.sunLight.intensity = 1.75;
       this.rimLight.color.set('#DBEAFE');
-      this.rimLight.intensity = 0.32;
-      this.arenaRimMat.color.set('#F7F3EA');
-      this.arenaChassisMat.color.set('#64748B');
-      this.solidPostMat.color.set('#5E6E80');
-      this.solidCapMat.color.set('#78899C');
-      this.scene.fog = new THREE.Fog('#DCE4EE', 1600, 3000);
+      this.rimLight.intensity = 0.28;
+      this.bloomPass.threshold = 1.65;
+      this.bloomPass.strength = 0.34;
+      this.bloomPass.radius = 0.44;
+      this.arenaRimMat.color.set('#EFEAE0');
+      this.arenaChassisMat.color.set('#4B5A6D');
+      this.solidPlinthMat.color.set('#303C4C');
+      this.solidPostMat.color.set('#4C5B6C');
+      this.solidCapMat.color.set('#7B8B9E');
+      this.scene.fog = new THREE.Fog('#D8E1EC', 2500, 4400);
     } else {
-      // Cohesive Evening Dusk: warm ivory walls + slate-indigo floor + cozy warm desk-lamp sun!
       this.hemiLight.color.set('#93C5FD');
-      this.hemiLight.groundColor.set('#182032');
-      this.hemiLight.intensity = 0.42;
-      this.sunLight.color.set('#FFE3B8');
-      this.sunLight.intensity = 2.35;
+      this.hemiLight.groundColor.set('#141B2B');
+      this.hemiLight.intensity = 0.36;
+      this.sunLight.color.set('#FFE0B0');
+      this.sunLight.intensity = 1.95;
       this.rimLight.color.set('#60A5FA');
       this.rimLight.intensity = 0.42;
-      this.arenaRimMat.color.set('#384359');
-      this.arenaChassisMat.color.set('#1A2233');
-      this.solidPostMat.color.set('#DDD5C5');
-      this.solidCapMat.color.set('#EFE9DC');
-      this.scene.fog = new THREE.Fog('#1B2335', 1550, 2900);
+      this.bloomPass.threshold = 1.12;
+      this.bloomPass.strength = 0.52;
+      this.bloomPass.radius = 0.5;
+      this.arenaRimMat.color.set('#323D52');
+      this.arenaChassisMat.color.set('#161D2C');
+      this.solidPlinthMat.color.set('#80796D');
+      this.solidPostMat.color.set('#D4CCBC');
+      this.solidCapMat.color.set('#EEE8DC');
+      this.scene.fog = new THREE.Fog('#182032', 2500, 4400);
     }
+  }
+
+  /** Builds a charming Link's-Awakening / Nintendo-style rounded puffy tree! */
+  private createStylizedRoundedTree(
+    trunkMat: THREE.Material,
+    leafA: THREE.Material,
+    leafB: THREE.Material,
+    scale: number,
+  ): THREE.Group {
+    const tree = new THREE.Group();
+
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(66, 66), this.contactShadowMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.6;
+    tree.add(sh);
+
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 7.8, 24, 10), trunkMat);
+    trunk.position.y = 12;
+    trunk.castShadow = true;
+    tree.add(trunk);
+
+    const puffs: Array<[number, number, number, number, boolean]> = [
+      [0, 38, 0, 21, true],
+      [-13, 31, 8, 15, false],
+      [14, 32, 6, 14.5, false],
+      [2, 33, -12, 15.5, true],
+      [0, 50, 2, 13.5, true],
+    ];
+    for (const [px, py, pz, r, useA] of puffs) {
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), useA ? leafA : leafB);
+      m.position.set(px, py, pz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      tree.add(m);
+    }
+
+    tree.scale.setScalar(scale);
+    return tree;
   }
 
   private rebuildBackdropScenery(worldW: number, worldH: number): void {
@@ -438,9 +518,9 @@ export class ToyDioramaRenderer {
     const cz = worldH * 0.5;
 
     if (this.currentBackdrop === 'courtyard') {
-      // Seamless sunlit miniature courtyard / toy-park terrain surrounding the recessed arena!
+      // Painterly meadow ground
       const grass = new THREE.Mesh(
-        new THREE.PlaneGeometry(worldW + 2600, worldH + 2200),
+        new THREE.PlaneGeometry(worldW + 2800, worldH + 2400),
         new THREE.MeshStandardMaterial({ map: this.meadowTex, roughness: 0.9, metalness: 0 }),
       );
       grass.rotation.x = -Math.PI / 2;
@@ -448,83 +528,106 @@ export class ToyDioramaRenderer {
       grass.receiveShadow = true;
       this.backdropGroup.add(grass);
 
-      // Warm sandstone courtyard walkway terrace framing the arena seamlessly
+      // Cobblestone terrace walkway framing the arena
       const patio = new THREE.Mesh(
-        new RoundedBoxGeometry(worldW + 132, 10, worldH + 132, 4, 18),
-        new THREE.MeshStandardMaterial({ color: '#DCD0B8', roughness: 0.78, metalness: 0 }),
+        new RoundedBoxGeometry(worldW + 136, 10, worldH + 136, 4, 18),
+        new THREE.MeshStandardMaterial({
+          map: this.cobbleTex.map,
+          bumpMap: this.cobbleTex.bumpMap,
+          bumpScale: 1.5,
+          roughness: 0.78,
+          metalness: 0.02,
+        }),
       );
       patio.position.set(cx, -14, cz);
       patio.receiveShadow = true;
       this.backdropGroup.add(patio);
 
-      // Stylized miniature park props around the perimeter (pines, bushes, smooth boulders, toy crates)
-      const trunkMat = new THREE.MeshStandardMaterial({ color: '#7D5130', roughness: 0.85 });
-      const pineA = new THREE.MeshStandardMaterial({ color: '#3E8A58', roughness: 0.72 });
-      const pineB = new THREE.MeshStandardMaterial({ color: '#2F7347', roughness: 0.76 });
-      const bushMat = new THREE.MeshStandardMaterial({ color: '#58A45C', roughness: 0.75 });
-      const stoneMat = new THREE.MeshStandardMaterial({ color: '#C6CED6', roughness: 0.74 });
-      const crateMat = new THREE.MeshStandardMaterial({ color: '#C89B63', roughness: 0.75 });
+      // Lush rounded toy trees, flowering bushes, fence posts, crates & oil barrels!
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#835431', roughness: 0.84 });
+      const leafA = new THREE.MeshStandardMaterial({ color: '#479A5A', roughness: 0.72 });
+      const leafB = new THREE.MeshStandardMaterial({ color: '#357D48', roughness: 0.76 });
+      const bushMat = new THREE.MeshStandardMaterial({ color: '#58AA5E', roughness: 0.74 });
+      const stoneMat = new THREE.MeshStandardMaterial({ color: '#C8D0D8', roughness: 0.72 });
+      const crateMat = new THREE.MeshStandardMaterial({ color: '#C9965B', roughness: 0.74 });
+      const barrelRed = new THREE.MeshPhysicalMaterial({ color: '#DC2626', roughness: 0.35, clearcoat: 0.5 });
+      const fenceWood = new THREE.MeshStandardMaterial({ color: '#D6B083', roughness: 0.78 });
+      const bloomPink = new THREE.MeshStandardMaterial({ color: '#F472B6', roughness: 0.5 });
+      const bloomGold = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.5 });
 
       const treeSpots: Array<[number, number, number]> = [
-        [-125, -75, 1.12],
-        [-155, 160, 0.95],
-        [-130, worldH - 130, 1.18],
-        [-105, worldH + 95, 0.88],
-        [worldW + 130, -70, 1.05],
-        [worldW + 155, 195, 1.22],
-        [worldW + 125, worldH - 115, 0.92],
-        [worldW + 115, worldH + 90, 1.08],
-        [cx - 290, -125, 0.95],
-        [cx + 310, -118, 1.08],
+        [-132, -80, 1.08],
+        [-162, 165, 0.94],
+        [-135, worldH - 135, 1.15],
+        [-112, worldH + 92, 0.86],
+        [worldW + 136, -74, 1.04],
+        [worldW + 162, 198, 1.18],
+        [worldW + 132, worldH - 120, 0.92],
+        [worldW + 118, worldH + 90, 1.02],
+        [cx - 310, -135, 0.94],
+        [cx + 325, -128, 1.05],
       ];
 
       for (let i = 0; i < treeSpots.length; i++) {
         const [x, z, sc] = treeSpots[i]!;
-        const tree = new THREE.Group();
-        const sh = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), this.contactShadowMat);
-        sh.rotation.x = -Math.PI / 2;
-        sh.position.y = 0.5;
-        tree.add(sh);
-
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(5, 7, 22, 8), trunkMat);
-        trunk.position.y = 11;
-        trunk.castShadow = true;
-        tree.add(trunk);
-
-        const c1 = new THREE.Mesh(new THREE.ConeGeometry(25, 36, 9), i % 2 === 0 ? pineA : pineB);
-        c1.position.y = 32;
-        c1.castShadow = true;
-        tree.add(c1);
-
-        const c2 = new THREE.Mesh(new THREE.ConeGeometry(18, 28, 9), pineA);
-        c2.position.y = 51;
-        c2.castShadow = true;
-        tree.add(c2);
-
+        const tree = this.createStylizedRoundedTree(trunkMat, leafA, leafB, sc);
         tree.position.set(x, -18, z);
-        tree.scale.setScalar(sc);
         this.backdropGroup.add(tree);
 
         if (i % 2 === 0) {
-          const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(14 * sc, 1), bushMat);
-          bush.scale.set(1.2, 0.72, 1.05);
-          bush.position.set(x + 30, -10, z + 22);
-          bush.castShadow = true;
+          const bush = new THREE.Group();
+          const b1 = new THREE.Mesh(new THREE.IcosahedronGeometry(14 * sc, 2), bushMat);
+          b1.scale.set(1.25, 0.75, 1.05);
+          b1.castShadow = true;
+          bush.add(b1);
+          // Tiny bright flowers perched on bush!
+          for (let f = 0; f < 3; f++) {
+            const fl = new THREE.Mesh(
+              new THREE.SphereGeometry(2.6, 8, 8),
+              (i + f) % 2 === 0 ? bloomPink : bloomGold,
+            );
+            fl.position.set((f - 1) * 7, 7 * sc, (f % 2 === 0 ? 1 : -1) * 5);
+            bush.add(fl);
+          }
+          bush.position.set(x + 34, -10, z + 24);
           this.backdropGroup.add(bush);
         } else {
-          const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(12 * sc, 0), stoneMat);
+          const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(12 * sc, 1), stoneMat);
           stone.scale.set(1.3, 0.62, 1.0);
-          stone.position.set(x - 24, -12, z + 24);
+          stone.position.set(x - 26, -12, z + 26);
           stone.castShadow = true;
           this.backdropGroup.add(stone);
         }
       }
 
-      // A couple of charming stacked miniature supply crates outside the courtyard wall
+      // Cute miniature wooden picket fence segments near left & right flanks
+      const addFence = (x: number, z: number, count: number, rotY: number) => {
+        const fg = new THREE.Group();
+        for (let i = 0; i < count; i++) {
+          const post = new THREE.Mesh(new RoundedBoxGeometry(4.5, 22, 4.5, 2, 1), fenceWood);
+          post.position.set(i * 18, 11, 0);
+          post.castShadow = true;
+          fg.add(post);
+        }
+        const railLen = (count - 1) * 18 + 6;
+        for (const ry of [7, 15]) {
+          const rail = new THREE.Mesh(new RoundedBoxGeometry(railLen, 3.2, 2.6, 2, 0.8), fenceWood);
+          rail.position.set(((count - 1) * 18) * 0.5, ry, 0);
+          rail.castShadow = true;
+          fg.add(rail);
+        }
+        fg.position.set(x, -18, z);
+        fg.rotation.y = rotY;
+        this.backdropGroup.add(fg);
+      };
+      addFence(-108, 250, 4, Math.PI / 2);
+      addFence(worldW + 108, 80, 4, Math.PI / 2);
+
+      // Toy supply crates + shiny red fuel barrels outside courtyard walls
       const crateSpots: Array<[number, number, number]> = [
-        [-95, 50, 0.25],
-        [-95, 76, -0.15],
-        [worldW + 96, worldH - 40, 0.4],
+        [-96, 48, 0.25],
+        [-96, 74, -0.16],
+        [worldW + 96, worldH - 42, 0.38],
       ];
       for (const [x, z, rot] of crateSpots) {
         const box = new THREE.Mesh(new RoundedBoxGeometry(22, 18, 22, 2, 2.5), crateMat);
@@ -534,42 +637,50 @@ export class ToyDioramaRenderer {
         box.receiveShadow = true;
         this.backdropGroup.add(box);
       }
+
+      const barrelSpots: Array<[number, number]> = [
+        [-102, worldH - 45],
+        [worldW + 102, 290],
+      ];
+      for (const [x, z] of barrelSpots) {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 20, 14), barrelRed);
+        barrel.position.set(x, -8, z);
+        barrel.castShadow = true;
+        this.backdropGroup.add(barrel);
+      }
     } else if (this.currentBackdrop === 'studio') {
-      // Bright Scandinavian architectural studio floor receiving soft shadows from the sculpted arena pedestal!
       const floor = new THREE.Mesh(
-        new THREE.PlaneGeometry(worldW + 2600, worldH + 2200),
-        new THREE.MeshStandardMaterial({ color: '#E3E8EF', roughness: 0.85, metalness: 0 }),
+        new THREE.PlaneGeometry(worldW + 2800, worldH + 2400),
+        new THREE.MeshStandardMaterial({ color: '#E3E9F0', roughness: 0.85, metalness: 0 }),
       );
       floor.rotation.x = -Math.PI / 2;
       floor.position.set(cx, -24, cz);
       floor.receiveShadow = true;
       this.backdropGroup.add(floor);
 
-      // Subtle stepped white architectural plinth beneath the arena
       const plinth = new THREE.Mesh(
-        new RoundedBoxGeometry(worldW + 122, 14, worldH + 122, 4, 16),
-        new THREE.MeshStandardMaterial({ color: '#F3F6FA', roughness: 0.6, metalness: 0.04 }),
+        new RoundedBoxGeometry(worldW + 128, 12, worldH + 128, 4, 18),
+        new THREE.MeshStandardMaterial({ color: '#F5F7FA', roughness: 0.56, metalness: 0.04 }),
       );
       plinth.position.set(cx, -18, cz);
       plinth.castShadow = true;
       plinth.receiveShadow = true;
       this.backdropGroup.add(plinth);
     } else {
-      // Cohesive Evening Dusk: matte dark-slate terrace ground + warm glowing pedestal trim matching the dusk arena
       const ground = new THREE.Mesh(
-        new THREE.PlaneGeometry(worldW + 2600, worldH + 2200),
-        new THREE.MeshStandardMaterial({ color: '#1B2233', roughness: 0.88, metalness: 0.08 }),
+        new THREE.PlaneGeometry(worldW + 2800, worldH + 2400),
+        new THREE.MeshStandardMaterial({ color: '#1A2133', roughness: 0.88, metalness: 0.08 }),
       );
       ground.rotation.x = -Math.PI / 2;
-      ground.position.set(cx, -22, cz);
+      ground.position.set(cx, -24, cz);
       ground.receiveShadow = true;
       this.backdropGroup.add(ground);
 
       const plinth = new THREE.Mesh(
-        new RoundedBoxGeometry(worldW + 116, 12, worldH + 116, 4, 16),
-        new THREE.MeshStandardMaterial({ color: '#273147', roughness: 0.52, metalness: 0.16 }),
+        new RoundedBoxGeometry(worldW + 122, 12, worldH + 122, 4, 18),
+        new THREE.MeshStandardMaterial({ color: '#273148', roughness: 0.5, metalness: 0.16 }),
       );
-      plinth.position.set(cx, -17, cz);
+      plinth.position.set(cx, -18, cz);
       plinth.receiveShadow = true;
       this.backdropGroup.add(plinth);
     }
@@ -578,7 +689,12 @@ export class ToyDioramaRenderer {
   public resize(): void {
     const w = Math.max(320, this.container.clientWidth);
     const h = Math.max(240, this.container.clientHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(dpr);
+    this.composer.setSize(w, h);
+    this.bloomPass.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     if (this.builtCols > 0) {
@@ -605,8 +721,8 @@ export class ToyDioramaRenderer {
     const cz = worldH * 0.5;
     this.baseLookAt.set(cx, 0, cz + 6);
 
-    const padW = worldW + 215;
-    const padH = worldH + 225;
+    const padW = worldW + 220;
+    const padH = worldH + 230;
     const vFovRad = THREE.MathUtils.degToRad(this.camera.fov);
     const hFovRad = 2 * Math.atan(Math.tan(vFovRad * 0.5) * this.camera.aspect);
 
@@ -624,7 +740,7 @@ export class ToyDioramaRenderer {
     this.camera.lookAt(this.baseLookAt);
 
     this.sunLight.target.position.set(cx, 0, cz);
-    this.sunLight.position.set(cx - 430, 560, cz - 270);
+    this.sunLight.position.set(cx - 440, 560, cz - 280);
     this.sunLight.target.updateMatrixWorld();
   }
 
@@ -650,7 +766,7 @@ export class ToyDioramaRenderer {
     );
     this.floorSurface.compose(maze);
 
-    // 1. Arena floor plane with baked wall AO + live tread/scorch decals
+    // 1. Arena floor plane with rounded stone pavers + baked wall AO + tread/scorch decals
     const floorMat = new THREE.MeshStandardMaterial({
       map: this.floorSurface.texture,
       roughness: 0.58,
@@ -662,7 +778,7 @@ export class ToyDioramaRenderer {
     floorMesh.receiveShadow = true;
     this.platformGroup.add(floorMesh);
 
-    // 2. Sculpted beveled arena chassis base (seated cleanly below y=0 to prevent Z-fighting with floor!)
+    // 2. Sculpted arena chassis base seated cleanly at y=-12 (top at y=-3, zero Z-fighting!)
     const chassis = new THREE.Mesh(
       new RoundedBoxGeometry(worldW + 72, 18, worldH + 72, 4, 14),
       this.arenaChassisMat,
@@ -672,7 +788,7 @@ export class ToyDioramaRenderer {
     chassis.receiveShadow = true;
     this.platformGroup.add(chassis);
 
-    // 3. Clean rounded perimeter bumper rails (exact 1:1 with outer physics bounds!)
+    // 3. Clean rounded perimeter bumper rails
     const rimThick = 22;
     const rimHeight = 28;
     const rimBars: Array<[number, number, number, number]> = [
@@ -689,8 +805,9 @@ export class ToyDioramaRenderer {
       this.platformGroup.add(m);
     }
 
-    // Corner bollards
+    // Corner bollards with brushed-steel top cap
     const cornerGeo = new RoundedBoxGeometry(28, rimHeight + 4, 28, 3, 7);
+    const cornerCapGeo = new THREE.CylinderGeometry(7.5, 8.2, 3, 16);
     const corners: Array<[number, number]> = [
       [-16, -16],
       [worldW + 16, -16],
@@ -703,6 +820,10 @@ export class ToyDioramaRenderer {
       cMesh.castShadow = true;
       cMesh.receiveShadow = true;
       this.platformGroup.add(cMesh);
+
+      const cap = new THREE.Mesh(cornerCapGeo, this.solidCapMat);
+      cap.position.set(x, rimHeight + 3.2, z);
+      this.platformGroup.add(cap);
     }
 
     // 4. Boost pads
@@ -715,7 +836,7 @@ export class ToyDioramaRenderer {
       this.boostMeshes.push(plane);
     }
 
-    // 5. Glowing Cyan & Magenta swirling vortex portals + soft additive aura + local bounce light
+    // 5. Glowing Cyan & Magenta swirling vortex portals (triggers selective UnrealBloomPass!)
     for (const p of maze.portals) {
       const hex = p.color === 'cyan' ? '#00D4FF' : '#E040FB';
       const coreHex = p.color === 'cyan' ? '#E0F7FA' : '#FCE4EC';
@@ -733,7 +854,7 @@ export class ToyDioramaRenderer {
         new THREE.MeshStandardMaterial({
           color: coreHex,
           emissive: hex,
-          emissiveIntensity: 2.35,
+          emissiveIntensity: 3.4,
           roughness: 0.14,
         }),
       );
@@ -751,22 +872,7 @@ export class ToyDioramaRenderer {
       this.floorFxGroup.add(vortex);
       this.portalVortices.push(vortex);
 
-      // Additive soft glow halo around portal
-      const aura = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: this.glowTex,
-          color: hex,
-          transparent: true,
-          opacity: 0.42,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        }),
-      );
-      aura.scale.set(p.radius * 3.6, p.radius * 3.6, 1);
-      aura.position.set(p.x, 4, p.y);
-      this.floorFxGroup.add(aura);
-
-      const light = new THREE.PointLight(hex, 4200, 175, 2);
+      const light = new THREE.PointLight(hex, 4400, 180, 2);
       light.position.set(p.x, 22, p.y);
       this.floorFxGroup.add(light);
     }
@@ -784,10 +890,12 @@ export class ToyDioramaRenderer {
     const thick = VISUAL_WALL_THICK;
     const wLen = cs - thick * 0.6;
 
+    const plinthHGeo = new RoundedBoxGeometry(wLen + 2, 7, thick + 3.2, 2, 1.8);
+    const plinthVGeo = new RoundedBoxGeometry(thick + 3.2, 7, wLen + 2, 2, 1.8);
     const solidHGeo = new RoundedBoxGeometry(wLen, WALL_HEIGHT, thick, 3, 3);
     const solidVGeo = new RoundedBoxGeometry(thick, WALL_HEIGHT, wLen, 3, 3);
-    const capHGeo = new RoundedBoxGeometry(wLen - 4, 3.2, thick - 2.2, 2, 1.2);
-    const capVGeo = new RoundedBoxGeometry(thick - 2.2, 3.2, wLen - 4, 2, 1.2);
+    const capHGeo = new RoundedBoxGeometry(wLen - 4, 3.4, thick - 2, 2, 1.2);
+    const capVGeo = new RoundedBoxGeometry(thick - 2, 3.4, wLen - 4, 2, 1.2);
 
     // Horizontal walls
     for (let r = 1; r < maze.rows; r++) {
@@ -798,6 +906,11 @@ export class ToyDioramaRenderer {
         if (edge.kind === 'crackable') {
           this.addSculpted3DBrickWall((c + 0.5) * cs, r * cs, edge.hp <= 1, false, edge.seed);
         } else {
+          const plinth = new THREE.Mesh(plinthHGeo, this.solidPlinthMat);
+          plinth.position.set((c + 0.5) * cs, 3.5, r * cs);
+          plinth.receiveShadow = true;
+          this.wallGroup.add(plinth);
+
           const mesh = new THREE.Mesh(solidHGeo, this.solidWallMat);
           mesh.position.set((c + 0.5) * cs, WALL_HEIGHT * 0.5, r * cs);
           mesh.castShadow = true;
@@ -805,7 +918,7 @@ export class ToyDioramaRenderer {
           this.wallGroup.add(mesh);
 
           const cap = new THREE.Mesh(capHGeo, this.solidCapMat);
-          cap.position.set((c + 0.5) * cs, WALL_HEIGHT + 0.6, r * cs);
+          cap.position.set((c + 0.5) * cs, WALL_HEIGHT + 0.7, r * cs);
           cap.castShadow = true;
           this.wallGroup.add(cap);
         }
@@ -821,6 +934,11 @@ export class ToyDioramaRenderer {
         if (edge.kind === 'crackable') {
           this.addSculpted3DBrickWall(c * cs, (r + 0.5) * cs, edge.hp <= 1, true, edge.seed);
         } else {
+          const plinth = new THREE.Mesh(plinthVGeo, this.solidPlinthMat);
+          plinth.position.set(c * cs, 3.5, (r + 0.5) * cs);
+          plinth.receiveShadow = true;
+          this.wallGroup.add(plinth);
+
           const mesh = new THREE.Mesh(solidVGeo, this.solidWallMat);
           mesh.position.set(c * cs, WALL_HEIGHT * 0.5, (r + 0.5) * cs);
           mesh.castShadow = true;
@@ -828,16 +946,16 @@ export class ToyDioramaRenderer {
           this.wallGroup.add(mesh);
 
           const cap = new THREE.Mesh(capVGeo, this.solidCapMat);
-          cap.position.set(c * cs, WALL_HEIGHT + 0.6, (r + 0.5) * cs);
+          cap.position.set(c * cs, WALL_HEIGHT + 0.7, (r + 0.5) * cs);
           cap.castShadow = true;
           this.wallGroup.add(cap);
         }
       }
     }
 
-    // Beveled molded corner posts with circular toy cap stud
-    const postGeo = new RoundedBoxGeometry(thick + 4.5, POST_HEIGHT, thick + 4.5, 3, 3.8);
-    const studGeo = new THREE.CylinderGeometry(5.2, 5.8, 2.8, 16);
+    // Beveled molded corner pillars with brushed-steel top rivet stud
+    const postGeo = new RoundedBoxGeometry(thick + 4.8, POST_HEIGHT, thick + 4.8, 3, 4);
+    const studGeo = new THREE.CylinderGeometry(5.2, 6, 3, 16);
 
     for (let r = 0; r <= maze.rows; r++) {
       for (let c = 0; c <= maze.cols; c++) {
@@ -856,16 +974,12 @@ export class ToyDioramaRenderer {
         this.wallGroup.add(post);
 
         const stud = new THREE.Mesh(studGeo, this.solidCapMat);
-        stud.position.set(c * cs, POST_HEIGHT + 1.1, r * cs);
+        stud.position.set(c * cs, POST_HEIGHT + 1.2, r * cs);
         this.wallGroup.add(stud);
       }
     }
   }
 
-  /**
-   * Builds a genuine 3D staggered brick wall from individual beveled terracotta bricks over recessed dark mortar!
-   * When damaged (`cracked = true`), several top/mid bricks are physically knocked out for an unmistakable 3D breach.
-   */
   private addSculpted3DBrickWall(
     x: number,
     z: number,
@@ -877,7 +991,6 @@ export class ToyDioramaRenderer {
     group.position.set(x, 0, z);
     if (vertical) group.rotation.y = Math.PI / 2;
 
-    // Inner recessed mortar core
     const coreH = cracked ? 19 : 29;
     const core = new THREE.Mesh(
       new THREE.BoxGeometry(82, coreH, VISUAL_WALL_THICK - 2.4),
@@ -908,7 +1021,6 @@ export class ToyDioramaRenderer {
           ];
 
       for (let idx = 0; idx < slots.length; idx++) {
-        // Knock out central top bricks when cracked to 1 HP!
         if (cracked && row === 2 && (idx === 1 || idx === 2)) continue;
         if (cracked && row === 1 && idx === 2) continue;
 
@@ -917,7 +1029,7 @@ export class ToyDioramaRenderer {
         const brick = new THREE.Mesh(slot.half ? this.brickHalfGeo : this.brickUnitGeo, mat);
         brick.position.set(slot.bx, y, 0);
         if (cracked && row === 2) {
-          brick.rotation.z = idx === 0 ? 0.08 : -0.09;
+          brick.rotation.z = idx === 0 ? 0.09 : -0.1;
         }
         brick.castShadow = true;
         brick.receiveShadow = true;
@@ -931,38 +1043,52 @@ export class ToyDioramaRenderer {
   private buildTankVisual(skin: TankSkin): TankVisual {
     const root = new THREE.Group();
 
-    // Soft grounded contact shadow right under the tank
+    // Soft grounded contact shadow
     const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(54, 44), this.contactShadowMat);
     shadowPlane.rotation.x = -Math.PI / 2;
     shadowPlane.position.set(2.5, 0.7, 2.5);
     root.add(shadowPlane);
 
-    // Inner group that pitches/tilts subtly with acceleration & recoil!
+    // Subtle crisp player-color ring on the ground for effortless 4-player readability!
+    const playerRing = new THREE.Mesh(
+      new THREE.RingGeometry(24, 27, 32),
+      new THREE.MeshBasicMaterial({
+        color: skin.bodyHex,
+        transparent: true,
+        opacity: 0.56,
+        depthWrite: false,
+      }),
+    );
+    playerRing.rotation.x = -Math.PI / 2;
+    playerRing.position.y = 0.85;
+    root.add(playerRing);
+
     const bodyTiltGroup = new THREE.Group();
-    bodyTiltGroup.scale.setScalar(1.04); // 1:1 with physics TANK_HALF_LEN = 21
+    bodyTiltGroup.scale.setScalar(1.06);
     root.add(bodyTiltGroup);
 
     const bodyMat = new THREE.MeshPhysicalMaterial({
       color: skin.bodyHex,
-      roughness: 0.18,
-      metalness: 0.06,
-      clearcoat: 0.96,
-      clearcoatRoughness: 0.08,
-    });
-    const turretMat = new THREE.MeshPhysicalMaterial({
-      color: skin.turretHex,
       roughness: 0.16,
-      metalness: 0.08,
+      metalness: 0.06,
       clearcoat: 0.98,
       clearcoatRoughness: 0.07,
     });
+    const turretMat = new THREE.MeshPhysicalMaterial({
+      color: skin.turretHex,
+      roughness: 0.15,
+      metalness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+    });
     const accentMat = new THREE.MeshStandardMaterial({
       color: skin.accentHex,
-      roughness: 0.26,
+      roughness: 0.24,
       metalness: 0.18,
     });
 
-    // Chunky sculpted rubber treads with chrome rollers + curved fenders
+    // Sculpted treads with individual molded rubber tread ribs + chrome rollers + curved side skirts!
+    const ribGeo = new THREE.BoxGeometry(2.4, 1.4, 8.6);
     for (const side of [-1, 1] as const) {
       const tread = new THREE.Mesh(new RoundedBoxGeometry(40, 9.2, 8.2, 3, 3.2), this.rubberMat);
       tread.position.set(0, 4.9, side * 13.8);
@@ -970,8 +1096,15 @@ export class ToyDioramaRenderer {
       tread.receiveShadow = true;
       bodyTiltGroup.add(tread);
 
-      const fender = new THREE.Mesh(new RoundedBoxGeometry(38, 3.2, 9.2, 2, 1.4), bodyMat);
-      fender.position.set(0, 10.2, side * 13.8);
+      // Visible top/front track pads so treads look super tactile from above
+      for (const rx of [-15, -9, -3, 3, 9, 15]) {
+        const rib = new THREE.Mesh(ribGeo, this.solidPlinthMat);
+        rib.position.set(rx, 9.6, side * 13.8);
+        bodyTiltGroup.add(rib);
+      }
+
+      const fender = new THREE.Mesh(new RoundedBoxGeometry(36, 2.8, 7.6, 2, 1.2), bodyMat);
+      fender.position.set(0, 10.6, side * 12.6);
       fender.castShadow = true;
       bodyTiltGroup.add(fender);
 
@@ -983,41 +1116,46 @@ export class ToyDioramaRenderer {
       }
     }
 
-    // Smooth chamfered extruded toy hull!
+    // Smooth chamfered extruded glossy ABS hull
     const hull = new THREE.Mesh(this.tankHullGeo, bodyMat);
     hull.castShadow = true;
     hull.receiveShadow = true;
     bodyTiltGroup.add(hull);
 
-    // Warm headlights & red tail lights
+    // Blooming warm headlights & red tail lights
     const headLampMat = new THREE.MeshStandardMaterial({
       color: '#FEFCE8',
       emissive: '#FDE047',
-      emissiveIntensity: 1.1,
+      emissiveIntensity: 2.4,
       roughness: 0.15,
     });
     const tailLampMat = new THREE.MeshStandardMaterial({
       color: '#FECACA',
       emissive: '#EF4444',
-      emissiveIntensity: 0.85,
+      emissiveIntensity: 2.1,
       roughness: 0.2,
     });
     for (const lz of [-7.2, 7.2]) {
-      const hLamp = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 10), headLampMat);
-      hLamp.position.set(19.4, 11.4, lz);
+      const hLamp = new THREE.Mesh(new THREE.SphereGeometry(2.3, 10, 10), headLampMat);
+      hLamp.position.set(19.5, 11.4, lz);
       bodyTiltGroup.add(hLamp);
 
-      const tLamp = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 3.6), tailLampMat);
+      const tLamp = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 3.8), tailLampMat);
       tLamp.position.set(-19.5, 11.2, lz);
       bodyTiltGroup.add(tLamp);
     }
 
-    // Rear engine louvers + dual chrome exhausts
+    // Rear engine louvers + stowage box + dual chrome exhausts
     const grille = new THREE.Mesh(new RoundedBoxGeometry(7.5, 1.8, 15, 2, 0.5), this.rubberMat);
     grille.position.set(-12, 16.5, 0);
     bodyTiltGroup.add(grille);
 
-    for (const ez of [-6.2, 6.2]) {
+    const stowage = new THREE.Mesh(new RoundedBoxGeometry(4.5, 4.5, 9, 2, 1), accentMat);
+    stowage.position.set(-17.8, 14.5, 0);
+    stowage.castShadow = true;
+    bodyTiltGroup.add(stowage);
+
+    for (const ez of [-6.4, 6.4]) {
       const pipe = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 6.2, 8), this.chromeMat);
       pipe.rotation.z = Math.PI / 2;
       pipe.position.set(-20.4, 10.6, ez);
@@ -1037,13 +1175,13 @@ export class ToyDioramaRenderer {
       bodyTiltGroup.add(decalPlane);
     }
 
-    // Turret group (4 selectable Garage silhouettes)
+    // Turret group (4 styles)
     const turretGroup = new THREE.Group();
     turretGroup.position.set(1.5, 16.6, 0);
     bodyTiltGroup.add(turretGroup);
 
     if (skin.turretStyle === 'heavy') {
-      const base = new THREE.Mesh(new RoundedBoxGeometry(20.5, 10.5, 19, 3, 3.2), turretMat);
+      const base = new THREE.Mesh(new RoundedBoxGeometry(21, 10.6, 19.5, 3, 3.4), turretMat);
       base.position.y = 4.6;
       base.castShadow = true;
       turretGroup.add(base);
@@ -1052,30 +1190,28 @@ export class ToyDioramaRenderer {
         new THREE.SphereGeometry(10.8, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
         turretMat,
       );
-      dome.scale.set(1.24, 0.88, 1.0);
+      dome.scale.set(1.25, 0.9, 1.0);
       dome.castShadow = true;
       turretGroup.add(dome);
       const wing = new THREE.Mesh(new RoundedBoxGeometry(5, 2.4, 21, 2, 0.8), accentMat);
       wing.position.set(-14, 2.8, 0);
       turretGroup.add(wing);
     } else {
-      // Smooth rounded toy dome turret matching the Nintendo toy reference
-      const dome = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 11.8, 8.8, 22), turretMat);
+      const dome = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 11.9, 8.8, 24), turretMat);
       dome.position.y = 4.2;
       dome.castShadow = true;
       turretGroup.add(dome);
       const cap = new THREE.Mesh(
-        new THREE.SphereGeometry(9.3, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
+        new THREE.SphereGeometry(9.3, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
         turretMat,
       );
       cap.position.y = 7.6;
       turretGroup.add(cap);
-      const hatch = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 2.4, 16), accentMat);
-      hatch.position.set(-2.2, 11.4, -2.2);
+      const hatch = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 2.5, 16), accentMat);
+      hatch.position.set(-2.2, 11.5, -2.2);
       turretGroup.add(hatch);
     }
 
-    // Curved gun mantlet
     const mantlet = new THREE.Mesh(new RoundedBoxGeometry(5.5, 6.2, 9.5, 2, 1.8), accentMat);
     mantlet.position.set(9.2, 4.8, 0);
     turretGroup.add(mantlet);
@@ -1084,23 +1220,28 @@ export class ToyDioramaRenderer {
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 13, 6), this.rubberMat);
     stem.position.set(-6.5, 14.5, 5.5);
     turretGroup.add(stem);
-    const antennaTip = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 10), accentMat);
+    const antennaTip = new THREE.Mesh(new THREE.SphereGeometry(2.3, 10, 10), accentMat);
     antennaTip.position.set(-6.5, 21.5, 5.5);
     turretGroup.add(antennaTip);
 
-    // Recoiling barrel group
+    // Recoiling barrel group with recoil collar + flared muzzle brake
     const barrelGroup = new THREE.Group();
     barrelGroup.position.set(8.5, 4.8, 0);
     turretGroup.add(barrelGroup);
 
     const addBarrel = (zOff: number, rad: number, len: number) => {
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.38, rad * 1.44, 4.2, 14), this.chromeMat);
+      collar.rotation.z = -Math.PI / 2;
+      collar.position.set(3.2, 0, zOff);
+      barrelGroup.add(collar);
+
       const tube = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.18, len, 14), turretMat);
       tube.rotation.z = -Math.PI / 2;
       tube.position.set(len * 0.5, 0, zOff);
       tube.castShadow = true;
       barrelGroup.add(tube);
 
-      const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.42, rad * 1.32, 4, 14), this.rubberMat);
+      const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.46, rad * 1.32, 4.2, 14), this.rubberMat);
       muzzle.rotation.z = -Math.PI / 2;
       muzzle.position.set(len + 0.8, 0, zOff);
       barrelGroup.add(muzzle);
@@ -1115,10 +1256,10 @@ export class ToyDioramaRenderer {
       addBarrel(0, 2.6, 20);
     }
 
-    // Live weapon attachments mounted on tank
+    // Live mounted special-weapon attachments
     const laserBadge = new THREE.Mesh(
-      new THREE.SphereGeometry(3.5, 10, 10),
-      new THREE.MeshStandardMaterial({ color: '#FCA5A5', emissive: '#EF4444', emissiveIntensity: 2.2 }),
+      new THREE.SphereGeometry(3.6, 10, 10),
+      new THREE.MeshStandardMaterial({ color: '#FCA5A5', emissive: '#EF4444', emissiveIntensity: 2.6 }),
     );
     laserBadge.position.set(17, 4.2, 0);
     laserBadge.visible = false;
@@ -1126,7 +1267,7 @@ export class ToyDioramaRenderer {
 
     const homingBadge = new THREE.Mesh(
       new RoundedBoxGeometry(10, 5.5, 7, 2, 1.4),
-      new THREE.MeshStandardMaterial({ color: '#F97316', emissive: '#EA580C', emissiveIntensity: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: '#F97316', emissive: '#EA580C', emissiveIntensity: 1.2 }),
     );
     homingBadge.position.set(1, 11.4, 6.5);
     homingBadge.visible = false;
@@ -1134,7 +1275,7 @@ export class ToyDioramaRenderer {
 
     const gatlingBadge = new THREE.Mesh(
       new THREE.CylinderGeometry(4.2, 4.2, 14, 12),
-      new THREE.MeshStandardMaterial({ color: '#FACC15', metalness: 0.75, roughness: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: '#FACC15', metalness: 0.75, roughness: 0.22 }),
     );
     gatlingBadge.rotation.z = -Math.PI / 2;
     gatlingBadge.position.set(13, 0, 0);
@@ -1148,19 +1289,18 @@ export class ToyDioramaRenderer {
 
     const mineBadge = new THREE.Mesh(
       new THREE.CylinderGeometry(4.5, 5, 3, 12),
-      new THREE.MeshStandardMaterial({ color: '#475569', emissive: '#EF4444', emissiveIntensity: 0.8 }),
+      new THREE.MeshStandardMaterial({ color: '#475569', emissive: '#EF4444', emissiveIntensity: 1.4 }),
     );
     mineBadge.position.set(-8, 11, 0);
     mineBadge.visible = false;
     turretGroup.add(mineBadge);
 
-    // Energy shield bubble
     const shieldMesh = new THREE.Mesh(
       new THREE.SphereGeometry(29, 24, 18),
       new THREE.MeshPhysicalMaterial({
         color: '#38BDF8',
         emissive: '#0284C7',
-        emissiveIntensity: 0.55,
+        emissiveIntensity: 1.15,
         transparent: true,
         opacity: 0.3,
         roughness: 0.08,
@@ -1195,7 +1335,7 @@ export class ToyDioramaRenderer {
     };
   }
 
-  private triggerFlash(x: number, y: number, color: string, intensity = 5200, dur = 0.14): void {
+  private triggerFlash(x: number, y: number, color: string, intensity = 5500, dur = 0.14): void {
     this.flashLight.position.set(x, 26, y);
     this.flashLight.color.set(color);
     this.flashLight.intensity = intensity;
@@ -1236,7 +1376,7 @@ export class ToyDioramaRenderer {
     const mat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -1266,7 +1406,7 @@ export class ToyDioramaRenderer {
     const mat = new THREE.MeshBasicMaterial({
       color: '#F8FAFC',
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.36,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(this.puffGeo, mat);
@@ -1316,15 +1456,15 @@ export class ToyDioramaRenderer {
   }
 
   private spawnCartoonExplosion(x: number, y: number, scale = 1): void {
-    this.spawnGlowBurst(x, y, '#FDBA74', 78 * scale, 0.32);
+    this.spawnGlowBurst(x, y, '#FDBA74', 84 * scale, 0.34);
     const puffCount = Math.round(12 * scale);
     for (let i = 0; i < puffCount; i++) {
       const isCore = i < 4;
       const mat = new THREE.MeshStandardMaterial({
-        color: isCore ? '#FFF7D6' : '#FFFDF8',
-        emissive: isCore ? '#F97316' : '#FDBA74',
-        emissiveIntensity: isCore ? 1.9 : 0.55,
-        roughness: 0.8,
+        color: isCore ? '#FFF3C4' : '#FFE8C8',
+        emissive: isCore ? '#FF7A18' : '#EA580C',
+        emissiveIntensity: isCore ? 3.2 : 0.48,
+        roughness: 0.78,
         transparent: true,
         opacity: 0.96,
       });
@@ -1352,7 +1492,7 @@ export class ToyDioramaRenderer {
     }
   }
 
-  private spawnSparks(x: number, y: number, nx: number, ny: number, color = '#FEF08A', count = 8): void {
+  private spawnSparks(x: number, y: number, nx: number, ny: number, color = '#FEF08A', count = 9): void {
     const baseAngle = Math.atan2(ny, nx);
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 });
@@ -1361,7 +1501,7 @@ export class ToyDioramaRenderer {
       mesh.position.set(x, 15 + (Math.random() - 0.5) * 4, y);
       mesh.rotation.y = -a;
       this.fxGroup.add(mesh);
-      const spd = 135 + Math.random() * 195;
+      const spd = 140 + Math.random() * 200;
       this.particles.push({
         mesh,
         vx: Math.cos(a) * spd,
@@ -1373,7 +1513,7 @@ export class ToyDioramaRenderer {
         life: 0.18 + Math.random() * 0.15,
         maxLife: 0.33,
         kind: 'spark',
-        startScale: 1.2,
+        startScale: 1.25,
         endScale: 0.08,
       });
     }
@@ -1411,33 +1551,33 @@ export class ToyDioramaRenderer {
         this.floorSurface.stampTread(ev.x, ev.y, ev.angle);
       } else if (ev.type === 'ricochet') {
         this.spawnSparks(ev.x, ev.y, ev.nx, ev.ny, '#FEF08A', 9);
-        this.spawnGlowBurst(ev.x, ev.y, '#FEF08A', 30, 0.16);
-        this.spawnShockwaveRing(ev.x, ev.y, '#FEF08A', 20);
+        this.spawnGlowBurst(ev.x, ev.y, '#FEF08A', 32, 0.16);
+        this.spawnShockwaveRing(ev.x, ev.y, '#FEF08A', 22);
       } else if (ev.type === 'shot') {
         this.spawnSparks(ev.x, ev.y, Math.cos(ev.angle), Math.sin(ev.angle), '#FDE68A', 5);
-        this.spawnGlowBurst(ev.x, ev.y, '#FEF08A', 26, 0.11);
-        this.triggerFlash(ev.x, ev.y, '#FEF08A', 3400, 0.09);
+        this.spawnGlowBurst(ev.x, ev.y, '#FEF08A', 28, 0.11);
+        this.triggerFlash(ev.x, ev.y, '#FEF08A', 3800, 0.09);
       } else if (ev.type === 'wall_crack') {
         this.spawnBrickExplosion(ev.x, ev.y, 7);
-        this.spawnGlowBurst(ev.x, ev.y, '#FB923C', 32, 0.18);
+        this.spawnGlowBurst(ev.x, ev.y, '#FB923C', 34, 0.18);
       } else if (ev.type === 'wall_break') {
         this.spawnBrickExplosion(ev.x, ev.y, 16);
-        this.spawnCartoonExplosion(ev.x, ev.y, 1.12);
-        this.spawnShockwaveRing(ev.x, ev.y, '#FB923C', 48);
-        this.triggerFlash(ev.x, ev.y, '#FB923C', 6500, 0.16);
+        this.spawnCartoonExplosion(ev.x, ev.y, 1.15);
+        this.spawnShockwaveRing(ev.x, ev.y, '#FB923C', 50);
+        this.triggerFlash(ev.x, ev.y, '#FB923C', 7000, 0.16);
         this.floorSurface?.stampScorch(ev.x, ev.y, 36);
         this.triggerShake(0.18, 6);
       } else if (ev.type === 'tank_destroyed') {
-        this.spawnCartoonExplosion(ev.x, ev.y, 1.45);
+        this.spawnCartoonExplosion(ev.x, ev.y, 1.48);
         this.spawnTankChunks(ev.x, ev.y, ev.colorHex);
-        this.spawnShockwaveRing(ev.x, ev.y, '#FDE047', 72);
-        this.triggerFlash(ev.x, ev.y, '#FB923C', 8500, 0.22);
+        this.spawnShockwaveRing(ev.x, ev.y, '#FDE047', 74);
+        this.triggerFlash(ev.x, ev.y, '#FB923C', 9000, 0.22);
         this.floorSurface?.stampScorch(ev.x, ev.y, 44);
         this.triggerShake(0.28, 11);
       } else if (ev.type === 'frag_explode' || ev.type === 'mine_explode') {
         this.spawnCartoonExplosion(ev.x, ev.y, 1.25);
         this.spawnShockwaveRing(ev.x, ev.y, '#F97316', 58);
-        this.triggerFlash(ev.x, ev.y, '#F97316', 7500, 0.18);
+        this.triggerFlash(ev.x, ev.y, '#F97316', 7800, 0.18);
         this.floorSurface?.stampScorch(ev.x, ev.y, 40);
         this.triggerShake(0.22, 8);
       } else if (ev.type === 'shield_break') {
@@ -1447,8 +1587,8 @@ export class ToyDioramaRenderer {
         const col = ev.color === 'cyan' ? '#22D3EE' : '#E879F9';
         this.spawnSparks(ev.x1, ev.y1, 1, 0, col, 9);
         this.spawnSparks(ev.x2, ev.y2, -1, 0, col, 9);
-        this.spawnGlowBurst(ev.x2, ev.y2, col, 44, 0.22);
-        this.spawnShockwaveRing(ev.x2, ev.y2, col, 38);
+        this.spawnGlowBurst(ev.x2, ev.y2, col, 48, 0.22);
+        this.spawnShockwaveRing(ev.x2, ev.y2, col, 40);
       } else if (ev.type === 'boost') {
         this.spawnSparks(ev.x, ev.y, 1, 0, '#FACC15', 7);
       }
@@ -1534,7 +1674,6 @@ export class ToyDioramaRenderer {
       vis.weaponBadges.frag.visible = tank.weapon === 'frag';
       vis.weaponBadges.mine.visible = tank.weapon === 'mine';
 
-      // Tactile toy-suspension pitch on acceleration, braking, and firing recoil!
       const fwdSpeed = tank.vx * Math.cos(tank.angle) + tank.vy * Math.sin(tank.angle);
       const accel = (fwdSpeed - vis.prevSpeed) / Math.max(dt, 0.008);
       vis.prevSpeed = fwdSpeed;
@@ -1557,7 +1696,7 @@ export class ToyDioramaRenderer {
       }
     }
 
-    // Sync projectiles (with subtle additive golden glow aura!)
+    // Sync projectiles
     const activeProjIds = new Set<number>();
     for (const proj of state.projectiles) {
       activeProjIds.add(proj.id);
@@ -1584,25 +1723,24 @@ export class ToyDioramaRenderer {
           g.add(cap);
         }
 
-        // Additive glow aura sprite around bullet
         const glow = new THREE.Sprite(
           new THREE.SpriteMaterial({
             map: this.glowTex,
             color: proj.kind === 'homing' ? '#FB923C' : '#FEF08A',
             transparent: true,
-            opacity: 0.58,
+            opacity: 0.62,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
           }),
         );
-        glow.scale.set(22, 22, 1);
+        glow.scale.set(24, 24, 1);
         g.add(glow);
 
         const trailGeo = new THREE.BufferGeometry();
         const trailMat = new THREE.LineBasicMaterial({
           color: proj.kind === 'homing' ? '#FB923C' : '#FEF08A',
           transparent: true,
-          opacity: 0.82,
+          opacity: 0.85,
         });
         const trail = new THREE.Line(trailGeo, trailMat);
         this.dynamicGroup.add(g, trail);
@@ -1641,11 +1779,11 @@ export class ToyDioramaRenderer {
         disc.castShadow = true;
         g.add(disc);
         const led = new THREE.Mesh(
-          new THREE.SphereGeometry(3.4, 10, 8),
+          new THREE.SphereGeometry(3.5, 10, 8),
           new THREE.MeshStandardMaterial({
             color: '#FCA5A5',
             emissive: '#EF4444',
-            emissiveIntensity: 1.8,
+            emissiveIntensity: 2.2,
           }),
         );
         led.position.y = 5.6;
@@ -1657,7 +1795,7 @@ export class ToyDioramaRenderer {
       g.position.set(mine.x, 0, mine.y);
       const led = g.getObjectByName('led') as THREE.Mesh | undefined;
       if (led) {
-        const blink = mine.armed ? (Math.sin(state.time * 10) > 0.3 ? 2.1 : 0.25) : 0.9;
+        const blink = mine.armed ? (Math.sin(state.time * 10) > 0.3 ? 2.4 : 0.25) : 0.9;
         (led.material as THREE.MeshStandardMaterial).emissiveIntensity = blink;
       }
     }
@@ -1668,7 +1806,7 @@ export class ToyDioramaRenderer {
       }
     }
 
-    // Sync weapon crates
+    // Sync crates
     const activeCrateIds = new Set<number>();
     for (const crate of state.crates) {
       activeCrateIds.add(crate.id);
@@ -1704,7 +1842,7 @@ export class ToyDioramaRenderer {
       }
     }
 
-    // Lasers & laser aiming previews
+    // Lasers & previews
     for (const l of this.laserLines) {
       this.fxGroup.remove(l);
       l.geometry.dispose();
@@ -1714,7 +1852,7 @@ export class ToyDioramaRenderer {
     for (const laser of state.lasers) {
       const alpha = Math.max(0, laser.life / laser.maxLife);
       this.addSegmentedBeam(laser.points, '#EF4444', alpha, false, this.laserLines);
-      this.addSegmentedBeam(laser.points, '#FEF08A', alpha * 0.92, false, this.laserLines, 16.8);
+      this.addSegmentedBeam(laser.points, '#FEF08A', alpha * 0.94, false, this.laserLines, 16.8);
     }
 
     for (const l of this.aimLines) {
@@ -1742,7 +1880,8 @@ export class ToyDioramaRenderer {
     }
     this.camera.lookAt(this.baseLookAt);
 
-    this.renderer.render(this.scene, this.camera);
+    // Render through selective UnrealBloomPass composer!
+    this.composer.render();
   }
 
   private addSegmentedBeam(
@@ -1853,6 +1992,7 @@ export class ToyDioramaRenderer {
 
   public dispose(): void {
     this.floorSurface?.dispose();
+    this.composer.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

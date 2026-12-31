@@ -69,17 +69,17 @@ export type WeaponType =
   | 'mine'
   | 'shield';
 
-export type BotArchetype = 'rookie' | 'tactician' | 'sniper' | 'berserk';
-
 export type ControlScheme =
   | 'wasd'
   | 'arrows'
   | 'ijkl'
+  | 'tfgh'
+  | 'numpad'
   | 'mouse'
   | 'gamepad0'
   | 'gamepad1'
   | 'gamepad2'
-  | 'bot';
+  | 'gamepad3';
 
 export type TurretStyle = 'classic' | 'heavy' | 'twin' | 'buggy';
 export type DecalStyle = 'none' | 'star' | 'stripes' | 'bolt' | 'skull';
@@ -96,8 +96,6 @@ export interface TankSkin {
 export interface PlayerConfig {
   id: number;
   name: string;
-  isBot: boolean;
-  archetype: BotArchetype;
   control: ControlScheme;
   skin: TankSkin;
 }
@@ -113,8 +111,6 @@ export interface TankInput {
 export interface TankState {
   id: number;
   name: string;
-  isBot: boolean;
-  archetype: BotArchetype;
   skin: TankSkin;
   x: number;
   y: number;

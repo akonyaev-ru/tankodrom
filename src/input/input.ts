@@ -7,15 +7,16 @@ export interface ConnectedGamepadInfo {
 
 const GAME_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE',
-  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Slash', 'Enter',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Slash', 'Enter', 'ShiftRight',
   'KeyI', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyO',
+  'KeyT', 'KeyF', 'KeyG', 'KeyH', 'KeyR', 'KeyY',
+  'Numpad8', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad0', 'NumpadEnter', 'Numpad2',
 ]);
 
 /**
- * Unified PC input manager:
+ * Unified 2–4 player PC input manager:
  * - Layout-independent KeyboardEvent.code (works identically on RU/EN layouts)
- * - Optional Mouse aim + drive for P1
- * - Hot-plug Gamepad API with deadzone (0.18)
+ * - 5 keyboard clusters (WASD, Arrows, IJKL, TFGH, Numpad) + Mouse + up to 4 Gamepads
  * - Live active key set exposed for the built-in Anti-Ghosting tester dialog
  */
 export class InputManager {
@@ -59,7 +60,6 @@ export class InputManager {
 
   private handleKeyDown = (e: KeyboardEvent): void => {
     this.pressedCodes.add(e.code);
-    // Only prevent default on arrow/space keys during active gameplay so dialogs stay keyboard-accessible!
     if (this.activeGameplay && GAME_KEYS.has(e.code)) {
       e.preventDefault();
     }
@@ -109,13 +109,25 @@ export class InputManager {
       if (has('ArrowDown')) throttle -= 1;
       if (has('ArrowLeft')) steer -= 1;
       if (has('ArrowRight')) steer += 1;
-      fire = has('Space') || has('Slash') || has('Enter') || has('ShiftRight');
+      fire = has('Slash') || has('Enter') || has('ShiftRight') || has('Period');
     } else if (scheme === 'ijkl') {
       if (has('KeyI')) throttle += 1;
       if (has('KeyK')) throttle -= 1;
       if (has('KeyJ')) steer -= 1;
       if (has('KeyL')) steer += 1;
       fire = has('KeyU') || has('KeyO');
+    } else if (scheme === 'tfgh') {
+      if (has('KeyT')) throttle += 1;
+      if (has('KeyG')) throttle -= 1;
+      if (has('KeyF')) steer -= 1;
+      if (has('KeyH')) steer += 1;
+      fire = has('KeyR') || has('KeyY');
+    } else if (scheme === 'numpad') {
+      if (has('Numpad8')) throttle += 1;
+      if (has('Numpad5') || has('Numpad2')) throttle -= 1;
+      if (has('Numpad4')) steer -= 1;
+      if (has('Numpad6')) steer += 1;
+      fire = has('Numpad0') || has('NumpadEnter');
     } else if (scheme === 'mouse') {
       const worldPt = screenToWorld(this.mouseClientX, this.mouseClientY);
       if (worldPt) {
@@ -128,11 +140,10 @@ export class InputManager {
         } else if (has('KeyS')) {
           throttle = -1;
         } else if (dist > 38) {
-          // Gentle follow-cursor drive
           throttle = Math.min(1, (dist - 38) / 90);
         }
       }
-      fire = this.mouseDown || has('Space');
+      fire = this.mouseDown;
     } else if (scheme.startsWith('gamepad')) {
       const padIdx = Number(scheme.replace('gamepad', ''));
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -152,7 +163,6 @@ export class InputManager {
           throttle = Math.min(1, Math.hypot(ax, ay));
         }
 
-        // D-pad fallback
         if (pad.buttons[12]?.pressed) throttle = 1;
         if (pad.buttons[13]?.pressed) throttle = -1;
         if (pad.buttons[14]?.pressed) steer = -1;

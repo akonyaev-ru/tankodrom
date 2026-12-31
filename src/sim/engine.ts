@@ -78,8 +78,6 @@ export class Simulation {
       return {
         id: cfg.id,
         name: cfg.name,
-        isBot: cfg.isBot,
-        archetype: cfg.archetype,
         skin: { ...cfg.skin },
         x: sp.x,
         y: sp.y,
@@ -227,12 +225,13 @@ export class Simulation {
     // 4. Mines
     this.updateMines(dt);
 
-    // 5. Power-up crate spawning
+    // 5. Power-up crate spawning (up to 4 crates for 4P arenas)
     if (this.settings.enablePowerups) {
       st.crateSpawnTimer -= dt;
-      if (st.crateSpawnTimer <= 0 && st.crates.length < 3) {
+      const maxCrates = st.tanks.length >= 4 ? 4 : 3;
+      if (st.crateSpawnTimer <= 0 && st.crates.length < maxCrates) {
         this.spawnCrate();
-        st.crateSpawnTimer = this.rng.range(4.8, 7.2);
+        st.crateSpawnTimer = this.rng.range(4.4, 6.8);
       }
       for (const c of st.crates) {
         c.bobPhase += dt * 3.2;

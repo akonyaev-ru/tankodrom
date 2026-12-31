@@ -3,18 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Танкодром — Танчики в лабиринте</title>
+    <title>Танкодром — Танчики в лабиринте на 2–4 игроков</title>
     <meta
       name="description"
-      content="Настольные 2.5D танчики в лабиринте с честными рикошетами, разрушаемыми кирпичными стенами, порталами, арсеналом, умными ботами и локальным мультиплеером до 3 игроков."
+      content="Настольные 2.5D танчики в лабиринте на 2–4 игроков за одним ПК с честными рикошетами, 3D-кирпичными стенами, порталами, арсеналом, скинами и геймпадами."
     />
   </head>
   <body>
     <main id="app" class="app-root">
-      <!-- Live 2.5D WebGL Tabletop Stage -->
+      <!-- Live 2.5D WebGL Diorama Stage -->
       <div id="stage" class="stage" aria-label="Игровая арена Танкодром"></div>
 
-      <!-- Minimal Top-Center Plastic Score Pill (like reference) -->
+      <!-- Minimal Top-Center Plastic Score Pill -->
       <header class="hud-top">
         <div id="scorePill" class="score-pill" aria-live="polite" aria-atomic="true"></div>
         <div class="hud-actions" role="toolbar" aria-label="Управление игрой">
@@ -37,55 +37,36 @@
       <footer class="hud-bottom">
         <div id="playerStatusRow" class="player-status-row"></div>
         <div class="hud-meta">
-          <span id="seedBadge" class="meta-pill tabular-nums">Seed #1337</span>
+          <span id="seedBadge" class="meta-pill tabular-nums">Раунд 1</span>
           <span id="gamepadBadge" class="meta-pill" hidden>Геймпад подключён</span>
         </div>
       </footer>
 
-      <!-- Start / Pause Lobby Card -->
+      <!-- Start / Pause Lobby Card (Pure 2-4 Players) -->
       <section id="lobbyOverlay" class="lobby-overlay" aria-labelledby="lobbyTitle">
         <div class="lobby-card">
           <div class="lobby-head">
             <div>
               <h1 id="lobbyTitle" class="lobby-title">Танкодром</h1>
-              <p class="lobby-sub">Настольные танчики с рикошетами, порталами и разрушаемым лабиринтом</p>
+              <p class="lobby-sub">Танчики в лабиринте на 2–4 игроков за одним ПК и на геймпадах</p>
             </div>
             <button type="button" id="btnResumeMatch" class="toy-btn toy-btn--ghost" hidden>
               Продолжить
             </button>
           </div>
 
-          <!-- Mode Tabs -->
-          <div class="segment-group" role="tablist" aria-label="Режим игры">
-            <button type="button" role="tab" class="segment-btn" data-mode="1p" aria-selected="true">1 игрок vs ИИ</button>
-            <button type="button" role="tab" class="segment-btn" data-mode="2p" aria-selected="false">2 игрока</button>
-            <button type="button" role="tab" class="segment-btn" data-mode="3p" aria-selected="false">3 игрока</button>
+          <!-- Player Count Tabs (2P / 3P / 4P) -->
+          <div class="segment-group" role="tablist" aria-label="Количество игроков">
+            <button type="button" role="tab" class="segment-btn" data-players="2" aria-selected="true">2 игрока</button>
+            <button type="button" role="tab" class="segment-btn" data-players="3" aria-selected="false">3 игрока</button>
+            <button type="button" role="tab" class="segment-btn" data-players="4" aria-selected="false">4 игрока</button>
           </div>
 
           <!-- Dynamic Mode Controls -->
           <div class="lobby-grid">
             <div class="lobby-panel">
-              <h2 class="panel-title">Участники и управление</h2>
+              <h2 class="panel-title">Игроки и управление</h2>
               <div id="playersSetupList" class="players-setup"></div>
-
-              <div id="botOptionsRow" class="bot-options">
-                <div class="field-row">
-                  <label for="botCountSelect" class="field-label">Ботов на арене</label>
-                  <select id="botCountSelect" class="toy-select">
-                    <option value="1">1 бот (дуэль 1×1)</option>
-                    <option value="2">2 бота (бой 1×1×1)</option>
-                  </select>
-                </div>
-                <div class="field-row">
-                  <label for="botArchetypeSelect" class="field-label">Характер ИИ</label>
-                  <select id="botArchetypeSelect" class="toy-select">
-                    <option value="rookie">Новичок — без рикошетов</option>
-                    <option value="tactician">Тактик — порталы и 1 рикошет</option>
-                    <option value="sniper">Снайпер — до 2 рикошетов и лазер</option>
-                    <option value="berserk">Берсерк — ломает стены и давит</option>
-                  </select>
-                </div>
-              </div>
             </div>
 
             <div class="lobby-panel">
@@ -126,7 +107,7 @@
                 </label>
               </div>
               <p class="controls-hint">
-                Совет: повторное нажатие выстрела взрывает осколочную бомбу в полёте.
+                Совет: для 3–4 игроков удобнее комбинировать клавиатуру, мышь и геймпады. Повторный выстрел подрывает бомбу в полёте.
               </p>
             </div>
           </div>
@@ -155,7 +136,7 @@
       </section>
     </main>
 
-    <!-- Native Modal Dialog: Skins Garage -->
+    <!-- Native Modal Dialog: Skins Garage (4 Players) -->
     <dialog id="garageDialog" class="toy-dialog" closedby="any" aria-labelledby="garageTitle">
       <div class="dialog-header">
         <h1 id="garageTitle" class="dialog-title">Гараж скинов</h1>
@@ -164,10 +145,11 @@
         </form>
       </div>
       <div class="dialog-body">
-        <div class="segment-group" id="garagePlayerTabs" role="tablist" aria-label="Выбор игрока">
+        <div class="segment-group segment-group--4" id="garagePlayerTabs" role="tablist" aria-label="Выбор игрока">
           <button type="button" role="tab" class="segment-btn" data-slot="0" aria-selected="true">Игрок 1</button>
-          <button type="button" role="tab" class="segment-btn" data-slot="1" aria-selected="false">Игрок 2 / ИИ</button>
+          <button type="button" role="tab" class="segment-btn" data-slot="1" aria-selected="false">Игрок 2</button>
           <button type="button" role="tab" class="segment-btn" data-slot="2" aria-selected="false">Игрок 3</button>
+          <button type="button" role="tab" class="segment-btn" data-slot="3" aria-selected="false">Игрок 4</button>
         </div>
         <div id="garageControls" class="garage-controls"></div>
       </div>
@@ -178,7 +160,7 @@
       </div>
     </dialog>
 
-    <!-- Native Modal Dialog: Keyboard Anti-Ghosting & Gamepad Tester -->
+    <!-- Native Modal Dialog: Keyboard Anti-Ghosting & Gamepad Tester (4 Players) -->
     <dialog id="keyTesterDialog" class="toy-dialog" closedby="any" aria-labelledby="keyTesterTitle">
       <div class="dialog-header">
         <h1 id="keyTesterTitle" class="dialog-title">Проверка клавиатуры и геймпадов</h1>
@@ -188,9 +170,9 @@
       </div>
       <div class="dialog-body">
         <p class="dialog-note">
-          Зажми одновременно клавиши 2–3 игроков, чтобы проверить, не «съедает» ли клавиатура нажатия (ограничение 2KRO/3KRO). Русская и английская раскладки работают одинаково.
+          Зажми одновременно клавиши 2–4 игроков, чтобы проверить, не «съедает» ли клавиатура нажатия (ограничение 2KRO/3KRO). Раскладка RU/EN значения не имеет.
         </p>
-        <div id="keyClusterGrid" class="key-cluster-grid"></div>
+        <div id="keyClusterGrid" class="key-cluster-grid key-cluster-grid--4"></div>
         <div id="liveKeysReadout" class="live-keys-box" aria-live="polite">
           Нажато клавиш: <strong>0</strong>
         </div>

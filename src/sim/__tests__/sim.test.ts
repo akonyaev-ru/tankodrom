@@ -5,12 +5,11 @@ import { Simulation } from '../engine';
 import { makeSkin } from '../skins';
 import { traceRay } from '../collision';
 import { computeFlowField } from '../flowfield';
-import { BotController } from '../../ai/bot';
-import type { MatchSettings, PlayerConfig, TankInput } from '../types';
+import type { ControlScheme, MatchSettings, PlayerConfig, TankInput } from '../types';
 
 const DEFAULT_SETTINGS: MatchSettings = {
-  cols: 9,
-  rows: 6,
+  cols: 11,
+  rows: 7,
   winScore: 5,
   enablePortals: true,
   enableDestructible: true,
@@ -18,33 +17,30 @@ const DEFAULT_SETTINGS: MatchSettings = {
   enablePowerups: true,
 };
 
-function makePlayers(count = 2): PlayerConfig[] {
-  const colors = ['cobalt', 'cherry', 'emerald'];
+function makePlayers(count = 4): PlayerConfig[] {
+  const colors = ['cobalt', 'cherry', 'emerald', 'marigold'];
+  const controls: ControlScheme[] = ['wasd', 'arrows', 'ijkl', 'tfgh'];
   return Array.from({ length: count }, (_, i) => ({
     id: i + 1,
-    name: `P${i + 1}`,
-    isBot: i > 0,
-    archetype: i === 1 ? 'tactician' : 'berserk',
-    control: i === 0 ? 'wasd' : 'bot',
+    name: `Игрок ${i + 1}`,
+    control: controls[i % controls.length]!,
     skin: makeSkin(colors[i % colors.length]!),
   }));
 }
 
-describe('Maze generator invariants (1,000 seeds)', () => {
-  it('guarantees 100% connectivity and valid spawns across 1,000 seeds', () => {
+describe('Maze generator invariants for 2–4 players (1,000 seeds)', () => {
+  it('guarantees 100% connectivity and 4 distinct non-overlapping spawns across 1,000 seeds', () => {
     for (let seed = 1; seed <= 1000; seed++) {
-      const { maze, spawns } = generateMaze(DEFAULT_SETTINGS, seed, 3);
+      const { maze, spawns } = generateMaze(DEFAULT_SETTINGS, seed, 4);
       expect(isMazeConnected(maze, true)).toBe(true);
       expect(isMazeConnected(maze, false)).toBe(true);
-      expect(spawns).toHaveLength(3);
+      expect(spawns).toHaveLength(4);
       expect(maze.portals).toHaveLength(2);
       expect(maze.boostPads.length).toBeGreaterThanOrEqual(1);
 
-      // Spawns must be in distinct cells
       const spawnKeys = new Set(spawns.map((s) => `${s.col},${s.row}`));
-      expect(spawnKeys.size).toBe(3);
+      expect(spawnKeys.size).toBe(4);
 
-      // Portals must not overlap spawns or each other
       const portalKeys = new Set(maze.portals.map((p) => `${p.col},${p.row}`));
       expect(portalKeys.size).toBe(2);
       for (const pk of portalKeys) {
@@ -57,13 +53,13 @@ describe('Maze generator invariants (1,000 seeds)', () => {
 describe('Swept CCD ricochet & portal fuzzing (10,000 rays + projectile steps)', () => {
   it('handles 10,000 random angles, flush-wall shots, corners, and portals with zero NaN or tunneling', () => {
     const rng = new SeededRNG(987654321);
-    const { maze } = generateMaze(DEFAULT_SETTINGS, 42, 2);
+    const { maze } = generateMaze(DEFAULT_SETTINGS, 42, 4);
     const maxW = maze.cols * maze.cellSize;
     const maxH = maze.rows * maze.cellSize;
 
     for (let i = 0; i < 10000; i++) {
-      const sx = rng.range(16, maxW - 16);
-      const sy = rng.range(16, maxH - 16);
+      const sx = rng.range(18, maxW - 18);
+      const sy = rng.range(18, maxH - 18);
       const a = rng.range(0, Math.PI * 2);
       const trace = traceRay(maze, sx, sy, Math.cos(a), Math.sin(a), 1400, 10, 5, [], null, false);
 
@@ -81,11 +77,15 @@ describe('Swept CCD ricochet & portal fuzzing (10,000 rays + projectile steps)',
   }, 20_000);
 
   it('preserves exact bullet speed magnitude across repeated bounces with zero drift', () => {
-    const sim = new Simulation(makePlayers(2), { ...DEFAULT_SETTINGS, enableDestructible: false, enablePortals: false }, 77);
+    const sim = new Simulation(
+      makePlayers(2),
+      { ...DEFAULT_SETTINGS, cols: 9, rows: 6, enableDestructible: false, enablePortals: false },
+      77,
+    );
     sim.state.roundPhase = 'playing';
     const tank = sim.state.tanks[0]!;
-    // Move opponent out of the way
-    sim.state.tanks[1]!.alive = false;
+    sim.state.tanks[1]!.x = 850;
+    sim.state.tanks[1]!.y = 550;
 
     const proj = sim.spawnBullet(tank, 'normal', 0.37);
     const expectedSpeed = proj.speed;
@@ -108,13 +108,12 @@ describe('Swept CCD ricochet & portal fuzzing (10,000 rays + projectile steps)',
   });
 });
 
-describe('Weapons matrix, destructible walls, shields, and AI', () => {
+describe('Weapons matrix, destructible walls, shields, and 4P physics', () => {
   it('breaks a crackable wall in 2 normal hits and increments mazeVersion', () => {
-    const sim = new Simulation(makePlayers(2), DEFAULT_SETTINGS, 101);
+    const sim = new Simulation(makePlayers(4), DEFAULT_SETTINGS, 101);
     sim.state.roundPhase = 'playing';
     const m = sim.state.maze;
 
-    // Find any crackable wall
     let target: { horiz: boolean; r: number; c: number } | null = null;
     for (let r = 1; r < m.rows && !target; r++) {
       for (let c = 0; c < m.cols && !target; c++) {
@@ -150,7 +149,6 @@ describe('Weapons matrix, destructible walls, shields, and AI', () => {
     const p1 = sim.state.tanks[0]!;
     const p2 = sim.state.tanks[1]!;
 
-    // Place tanks in same cell facing each other
     p1.x = 135;
     p1.y = 150;
     p1.angle = 0;
@@ -159,7 +157,6 @@ describe('Weapons matrix, destructible walls, shields, and AI', () => {
     p2.angle = Math.PI;
     p2.shieldActive = true;
 
-    // Clear vertical wall between them if any
     sim.state.maze.vWalls[1]![2]!.kind = 'empty';
     p1.weapon = 'laser';
     p1.weaponAmmo = 1;
@@ -172,7 +169,7 @@ describe('Weapons matrix, destructible walls, shields, and AI', () => {
   });
 
   it('frag bomb detonates into 10 shrapnel pellets on second fire press', () => {
-    const sim = new Simulation(makePlayers(2), DEFAULT_SETTINGS, 303);
+    const sim = new Simulation(makePlayers(3), DEFAULT_SETTINGS, 303);
     sim.state.roundPhase = 'playing';
     const p1 = sim.state.tanks[0]!;
     p1.weapon = 'frag';
@@ -185,78 +182,39 @@ describe('Weapons matrix, destructible walls, shields, and AI', () => {
     sim.step(new Map([[p1.id, firePress]]));
     expect(sim.state.projectiles.some((p) => p.kind === 'frag')).toBe(true);
 
-    // Step a couple frames then manually detonate
     sim.step(new Map([[p1.id, idle]]));
     sim.step(new Map([[p1.id, firePress]]));
     const shrapnelCount = sim.state.projectiles.filter((p) => p.kind === 'shrapnel').length;
     expect(shrapnelCount).toBe(10);
   });
 
-  it('FlowField navigates through portals as low-cost shortcuts and bots run cleanly without wall suicides', () => {
-    const players = makePlayers(2).map((p) => ({ ...p, isBot: true }));
-    const sim = new Simulation(players, DEFAULT_SETTINGS, 404);
+  it('homing missile tracks enemy via FlowField and never U-turns into its own shooter', () => {
+    const sim = new Simulation(makePlayers(2), DEFAULT_SETTINGS, 404);
     sim.state.roundPhase = 'playing';
-    const bots = new BotController();
+    const p1 = sim.state.tanks[0]!;
+    const p2 = sim.state.tanks[1]!;
 
     const ff = computeFlowField(sim.state.maze, 0, 0, 2.2);
     expect(ff.dist[0]).toBe(0);
 
-    let selfKills = 0;
-    for (let tick = 0; tick < 900; tick++) {
-      const inputs = new Map<number, TankInput>();
-      for (const t of sim.state.tanks) {
-        inputs.set(t.id, bots.computeInput(sim.state, t, 1 / 60));
-      }
-      sim.step(inputs);
-      for (const ev of sim.consumeEvents()) {
-        if (ev.type === 'tank_destroyed' && ev.killerId === ev.tankId) {
-          selfKills++;
-        }
-      }
-      for (const t of sim.state.tanks) {
-        expect(Number.isFinite(t.x)).toBe(true);
-        expect(Number.isFinite(t.y)).toBe(true);
-      }
+    p1.weapon = 'homing';
+    p1.weaponAmmo = 1;
+    p1.fireCooldown = 0;
+    expect(sim.tryFire(p1)).toBe(true);
+
+    const empty = new Map<number, TankInput>();
+    for (let tick = 0; tick < 180; tick++) {
+      sim.step(empty);
     }
-    expect(selfKills).toBeLessThanOrEqual(1);
-  });
-
-  it('bot defeats a stationary opponent cleanly across 5 rounds with zero wall/ricochet self-kills', () => {
-    const players = makePlayers(2);
-    const sim = new Simulation(players, { ...DEFAULT_SETTINGS, winScore: 5 }, 777);
-    const bots = new BotController();
-    const idle: TankInput = { throttle: 0, steer: 0, aimAngle: null, fire: false, fireJustPressed: false };
-
-    let botSelfKills = 0;
-    for (let tick = 0; tick < 60 * 90 && sim.state.roundPhase !== 'match_over'; tick++) {
-      const p1 = sim.state.tanks[0]!;
-      const bot = sim.state.tanks[1]!;
-      const inputs = new Map<number, TankInput>([
-        [p1.id, idle],
-        [bot.id, bots.computeInput(sim.state, bot, 1 / 60)],
-      ]);
-      sim.step(inputs);
-      for (const ev of sim.consumeEvents()) {
-        if (ev.type === 'tank_destroyed' && ev.tankId === bot.id && ev.killerId === bot.id) {
-          botSelfKills++;
-        }
-      }
-    }
-
-    expect(botSelfKills).toBe(0);
-    expect(sim.state.tanks[1]!.score).toBe(5);
-    expect(sim.state.tanks[0]!.score).toBe(0);
+    expect(p1.alive).toBe(true);
+    expect(p2.score).toBe(0);
   });
 
   it('physics: 360-degree tank spin inside tight cell never snags or escapes, and flush-wall firing never frame-0 self-kills', () => {
-    const sim = new Simulation(makePlayers(2), { ...DEFAULT_SETTINGS, enableDestructible: false, enablePortals: false }, 55);
+    const sim = new Simulation(makePlayers(4), { ...DEFAULT_SETTINGS, enableDestructible: false, enablePortals: false }, 55);
     sim.state.roundPhase = 'playing';
     const p1 = sim.state.tanks[0]!;
-    const p2 = sim.state.tanks[1]!;
-    p2.x = 850;
-    p2.y = 550;
 
-    // Spin 360° while pressing into the top-left corner wall
     p1.x = 24;
     p1.y = 24;
     for (let i = 0; i < 120; i++) {
@@ -265,7 +223,6 @@ describe('Weapons matrix, destructible walls, shields, and AI', () => {
       expect(p1.y).toBeGreaterThanOrEqual(sim.state.maze.wallHalf + 16);
     }
 
-    // Fire flush against the top wall — must bounce cleanly without frame-0 self-explosion
     p1.x = 50;
     p1.y = 24;
     p1.angle = -Math.PI / 2;

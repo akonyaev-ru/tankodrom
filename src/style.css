@@ -373,6 +373,10 @@ body {
   margin-bottom: 16px;
 }
 
+.segment-group--4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
 .segment-btn {
   padding: 9px 10px;
   border-radius: 11px;
@@ -630,7 +634,7 @@ dialog.toy-dialog::backdrop {
 /* Anti-ghosting key tester */
 .key-cluster-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 10px;
   margin-bottom: 12px;
 }

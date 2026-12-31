@@ -11,24 +11,23 @@ export function createBackdropTexture(theme: BackdropTheme): THREE.CanvasTexture
 
   if (theme === 'courtyard') {
     const grad = g.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0, '#85B67C');
-    grad.addColorStop(0.5, '#72A56B');
-    grad.addColorStop(1, '#5D8F58');
+    grad.addColorStop(0, '#80B476');
+    grad.addColorStop(0.5, '#6B9F63');
+    grad.addColorStop(1, '#54874E');
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 512);
   } else if (theme === 'studio') {
-    const grad = g.createRadialGradient(256, 220, 40, 256, 256, 380);
-    grad.addColorStop(0, '#F5F1E8');
-    grad.addColorStop(0.6, '#E4E9F0');
-    grad.addColorStop(1, '#CED8E5');
+    const grad = g.createRadialGradient(256, 210, 40, 256, 256, 390);
+    grad.addColorStop(0, '#F7F3EA');
+    grad.addColorStop(0.58, '#E4EAF2');
+    grad.addColorStop(1, '#CAD6E5');
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 512);
   } else {
-    // Cohesive warm dusk — arena floor ALSO switches to dusk slate so nothing clashes!
     const grad = g.createRadialGradient(256, 230, 50, 256, 256, 380);
-    grad.addColorStop(0, '#2B354B');
-    grad.addColorStop(0.6, '#1E2638');
-    grad.addColorStop(1, '#141A28');
+    grad.addColorStop(0, '#2C374F');
+    grad.addColorStop(0.6, '#1C2436');
+    grad.addColorStop(1, '#121826');
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 512);
   }
@@ -38,50 +37,120 @@ export function createBackdropTexture(theme: BackdropTheme): THREE.CanvasTexture
   return tex;
 }
 
-/** Sunlit dappled stylized meadow ground texture for the `courtyard` theme. */
+/** Rich painterly sunlit meadow ground texture with clover clusters & tiny wildflowers. */
 export function createMeadowGroundTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
   const g = c.getContext('2d')!;
 
-  g.fillStyle = '#75A86C';
+  g.fillStyle = '#588E50';
   g.fillRect(0, 0, 512, 512);
 
-  // Soft sunlit dappled patches & subtle mowed bands
-  for (let y = 0; y < 512; y += 64) {
-    g.fillStyle = y % 128 === 0 ? 'rgba(255, 248, 210, 0.06)' : 'rgba(32, 74, 38, 0.05)';
-    g.fillRect(0, y, 512, 64);
-  }
-  for (let i = 0; i < 42; i++) {
+  // Warm sunlit dappled grass variation (organic blobs, no harsh stripes!)
+  for (let i = 0; i < 65; i++) {
     const x = (i * 173 + 41) % 512;
     const y = (i * 251 + 89) % 512;
-    const r = 24 + (i % 5) * 14;
+    const r = 26 + (i % 6) * 14;
     const patch = g.createRadialGradient(x, y, 2, x, y, r);
-    patch.addColorStop(0, i % 2 === 0 ? 'rgba(202, 238, 165, 0.22)' : 'rgba(54, 104, 52, 0.16)');
+    patch.addColorStop(0, i % 2 === 0 ? 'rgba(168, 218, 122, 0.28)' : 'rgba(34, 78, 38, 0.24)');
     patch.addColorStop(1, 'rgba(0, 0, 0, 0)');
     g.fillStyle = patch;
     g.beginPath();
     g.arc(x, y, r, 0, Math.PI * 2);
     g.fill();
   }
-  // Tiny painterly grass flecks
-  for (let i = 0; i < 180; i++) {
+
+  // Painterly grass blades
+  for (let i = 0; i < 260; i++) {
     const x = (i * 97 + 13) % 512;
     const y = (i * 193 + 29) % 512;
-    g.fillStyle = i % 3 === 0 ? 'rgba(225, 248, 185, 0.35)' : 'rgba(45, 92, 48, 0.28)';
-    g.fillRect(x, y, 3, 7);
+    g.fillStyle = i % 3 === 0 ? 'rgba(222, 246, 178, 0.42)' : 'rgba(42, 86, 44, 0.32)';
+    g.beginPath();
+    g.roundRect(x, y, 2.6, 7.5, 1.3);
+    g.fill();
+  }
+
+  // Tiny cheerful wildflowers (white daisies, buttercups, soft pink)
+  const flowerCols = ['#FFFDF5', '#FDE047', '#FBCFE8'];
+  for (let i = 0; i < 28; i++) {
+    const x = (i * 149 + 67) % 512;
+    const y = (i * 227 + 31) % 512;
+    g.fillStyle = flowerCols[i % flowerCols.length]!;
+    g.beginPath();
+    g.arc(x, y, 2.6, 0, Math.PI * 2);
+    g.fill();
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(5, 5);
+  tex.repeat.set(6, 6);
   return tex;
 }
 
-/** Molded tactile painted-stone / ABS solid wall texture with subtle vertical AO gradient & panel seam. */
+/** Warm cobblestone border walkway texture framing the sunlit courtyard arena. */
+export function createCobblePatioTexture(): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext('2d')!;
+
+  const b = document.createElement('canvas');
+  b.width = 512;
+  b.height = 512;
+  const bg = b.getContext('2d')!;
+
+  g.fillStyle = '#99886F';
+  g.fillRect(0, 0, 512, 512);
+  bg.fillStyle = '#303030';
+  bg.fillRect(0, 0, 512, 512);
+
+  const shades = ['#D8CBB3', '#CFC0A6', '#DED3BC', '#C7B69B'];
+  const rows = 8;
+  const cols = 8;
+  const rw = 512 / cols;
+  const rh = 512 / rows;
+
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * (rw * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      const x = col * rw + off + 3;
+      const y = r * rh + 3;
+      const w = rw - 6;
+      const h = rh - 6;
+      g.fillStyle = shades[(r * 5 + col * 3 + 32) % shades.length]!;
+      g.beginPath();
+      g.roundRect(x, y, w, h, 7);
+      g.fill();
+
+      g.strokeStyle = 'rgba(255, 252, 244, 0.45)';
+      g.lineWidth = 2;
+      g.stroke();
+
+      bg.fillStyle = '#DCDCDC';
+      bg.beginPath();
+      bg.roundRect(x, y, w, h, 7);
+      bg.fill();
+    }
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(4, 3);
+
+  const bumpMap = new THREE.CanvasTexture(b);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(4, 3);
+
+  return { map, bumpMap };
+}
+
+/** Molded tactile two-tone architectural wall texture with vertical AO gradient & subtle panel recess. */
 export function createSolidWallTexture(evening: boolean): {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
@@ -98,13 +167,13 @@ export function createSolidWallTexture(evening: boolean): {
 
   const grad = g.createLinearGradient(0, 0, 0, 128);
   if (evening) {
-    grad.addColorStop(0, '#E4DDD0');
-    grad.addColorStop(0.55, '#CFC6B6');
-    grad.addColorStop(1, '#9E9687');
+    grad.addColorStop(0, '#EBE4D7');
+    grad.addColorStop(0.55, '#D4CBBB');
+    grad.addColorStop(1, '#9E9686');
   } else {
-    grad.addColorStop(0, '#6B7A8C');
-    grad.addColorStop(0.5, '#596778');
-    grad.addColorStop(1, '#3E4A58');
+    grad.addColorStop(0, '#627284');
+    grad.addColorStop(0.5, '#495768');
+    grad.addColorStop(1, '#2E3947');
   }
   g.fillStyle = grad;
   g.fillRect(0, 0, 256, 128);
@@ -112,27 +181,32 @@ export function createSolidWallTexture(evening: boolean): {
   bg.fillStyle = '#808080';
   bg.fillRect(0, 0, 256, 128);
 
-  // Subtle recessed architectural toy panel inset & bolt rivets
-  g.strokeStyle = evening ? 'rgba(80, 72, 60, 0.22)' : 'rgba(20, 28, 38, 0.24)';
+  // Molded recessed architectural toy panel + bevel highlight
+  g.strokeStyle = evening ? 'rgba(72, 64, 52, 0.24)' : 'rgba(18, 25, 36, 0.28)';
   g.lineWidth = 3;
-  g.strokeRect(14, 18, 228, 90);
-  bg.strokeStyle = '#383838';
-  bg.lineWidth = 4;
-  bg.strokeRect(14, 18, 228, 90);
-
-  g.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-  g.lineWidth = 2;
   g.beginPath();
-  g.moveTo(16, 106);
-  g.lineTo(16, 20);
-  g.lineTo(240, 20);
+  g.roundRect(14, 18, 228, 88, 8);
   g.stroke();
 
-  // Subtle tactile matte noise specks
-  for (let i = 0; i < 350; i++) {
+  bg.strokeStyle = '#323232';
+  bg.lineWidth = 4;
+  bg.beginPath();
+  bg.roundRect(14, 18, 228, 88, 8);
+  bg.stroke();
+
+  g.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(20, 102);
+  g.lineTo(20, 22);
+  g.lineTo(236, 22);
+  g.stroke();
+
+  // Tactile matte micro-grain
+  for (let i = 0; i < 400; i++) {
     const x = (i * 73 + 19) % 256;
     const y = (i * 47 + 7) % 128;
-    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.05)';
     g.fillRect(x, y, 2, 2);
   }
 
@@ -142,7 +216,7 @@ export function createSolidWallTexture(evening: boolean): {
   return { map, bumpMap };
 }
 
-/** Soft radial glow texture for additive-blended bloom on bullets, sparks, portals, and flashes. */
+/** Soft radial glow texture for additive-blended bloom sprites. */
 export function createGlowSpriteTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
@@ -165,21 +239,21 @@ export function createBoostTexture(): THREE.CanvasTexture {
   c.height = 256;
   const g = c.getContext('2d')!;
 
-  g.fillStyle = '#2B3547';
+  g.fillStyle = '#263042';
   g.beginPath();
-  g.roundRect(10, 10, 236, 236, 30);
+  g.roundRect(10, 10, 236, 236, 32);
   g.fill();
 
   g.strokeStyle = '#64748B';
   g.lineWidth = 6;
   g.beginPath();
-  g.roundRect(14, 14, 228, 228, 26);
+  g.roundRect(14, 14, 228, 228, 28);
   g.stroke();
 
   for (let i = 0; i < 3; i++) {
     const cx = 62 + i * 58;
     g.save();
-    g.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+    g.strokeStyle = 'rgba(250, 204, 21, 0.4)';
     g.lineWidth = 28;
     g.lineCap = 'round';
     g.lineJoin = 'round';
@@ -190,7 +264,7 @@ export function createBoostTexture(): THREE.CanvasTexture {
     g.stroke();
 
     const grad = g.createLinearGradient(cx - 22, 58, cx + 22, 198);
-    grad.addColorStop(0, '#FEF08A');
+    grad.addColorStop(0, '#FEF9C3');
     grad.addColorStop(0.5, '#FACC15');
     grad.addColorStop(1, '#F59E0B');
     g.strokeStyle = grad;
@@ -215,7 +289,7 @@ export function createPortalVortexTexture(color: 'cyan' | 'magenta'): THREE.Canv
   c.height = 256;
   const g = c.getContext('2d')!;
   const main = color === 'cyan' ? '#06B6D4' : '#D946EF';
-  const bright = color === 'cyan' ? '#A5F3FC' : '#F5D0FE';
+  const bright = color === 'cyan' ? '#CFFAFE' : '#FAE8FF';
   const deep = color === 'cyan' ? '#083344' : '#4A044E';
 
   const bg = g.createRadialGradient(128, 128, 8, 128, 128, 122);
@@ -232,16 +306,16 @@ export function createPortalVortexTexture(color: 'cyan' | 'magenta'): THREE.Canv
   g.translate(128, 128);
   for (let arm = 0; arm < 4; arm++) {
     g.rotate(Math.PI / 2);
-    g.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-    g.lineWidth = 7;
+    g.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    g.lineWidth = 7.5;
     g.lineCap = 'round';
     g.beginPath();
-    for (let t = 0.2; t <= 1; t += 0.05) {
+    for (let t = 0.18; t <= 1; t += 0.05) {
       const r = t * 102;
-      const a = t * 2.55;
+      const a = t * 2.6;
       const x = Math.cos(a) * r;
       const y = Math.sin(a) * r;
-      if (t <= 0.21) g.moveTo(x, y);
+      if (t <= 0.19) g.moveTo(x, y);
       else g.lineTo(x, y);
     }
     g.stroke();
@@ -260,9 +334,9 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   c.height = 128;
   const g = c.getContext('2d')!;
   const grad = g.createRadialGradient(64, 64, 12, 64, 64, 62);
-  grad.addColorStop(0, 'rgba(24, 24, 30, 0.54)');
-  grad.addColorStop(0.58, 'rgba(24, 24, 30, 0.22)');
-  grad.addColorStop(1, 'rgba(24, 24, 30, 0)');
+  grad.addColorStop(0, 'rgba(22, 24, 30, 0.56)');
+  grad.addColorStop(0.58, 'rgba(22, 24, 30, 0.22)');
+  grad.addColorStop(1, 'rgba(22, 24, 30, 0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
@@ -429,8 +503,8 @@ export function createCrateIconTexture(weapon: Exclude<WeaponType, 'normal'>): T
 
 /**
  * Dual-layer composited floor surface:
- * 1) Base tile layer + dynamically re-baked soft Ambient Occlusion creases under every active wall/post
- * 2) Persistent decal layer (rubber tread marks & explosion scorches) preserved cleanly when bricks shatter!
+ * 1) Rounded warm stone courtyard pavers + dynamically re-baked soft wall contact AO
+ * 2) Persistent decal layer (rubber tread marks & explosion scorches) preserved when bricks break!
  */
 export class FloorDecalSurface {
   public readonly canvas: HTMLCanvasElement;
@@ -479,7 +553,6 @@ export class FloorDecalSurface {
     this.compose(maze);
   }
 
-  /** Re-bakes base tiles + crisp grounded wall Ambient Occlusion + overlays live tread/scorch decals. */
   public compose(maze?: Maze): void {
     const g = this.ctx;
     const w = this.canvas.width;
@@ -487,46 +560,47 @@ export class FloorDecalSurface {
     const cw = w / this.cols;
     const ch = h / this.rows;
 
-    // 1. Cohesive tiles matched to current environment mood
-    const tileA = this.evening ? '#333D52' : '#ECE3D0';
-    const tileB = this.evening ? '#2E374B' : '#E5DBC6';
-    const grout = this.evening ? 'rgba(15, 20, 32, 0.5)' : 'rgba(154, 138, 112, 0.34)';
-    const hi = this.evening ? 'rgba(148, 163, 184, 0.14)' : 'rgba(255, 253, 246, 0.52)';
+    // 1. Warm rounded stone pavers (no harsh graph-paper lines!)
+    g.fillStyle = this.evening ? '#20283A' : '#C2B397';
+    g.fillRect(0, 0, w, h);
+
+    const dayPavers = ['#EAE0CC', '#E4D9C3', '#EDE4D2', '#DFD3BA'];
+    const duskPavers = ['#333E54', '#2E384D', '#37435A', '#2B3548'];
+    const palette = this.evening ? duskPavers : dayPavers;
 
     for (let r = 0; r < this.rows * 2; r++) {
       for (let c = 0; c < this.cols * 2; c++) {
-        const tx = c * (cw * 0.5);
-        const ty = r * (ch * 0.5);
-        const tw = cw * 0.5;
-        const th = ch * 0.5;
-        g.fillStyle = (r + c) % 2 === 0 ? tileA : tileB;
-        g.fillRect(tx, ty, tw, th);
+        const tx = c * (cw * 0.5) + 1.4;
+        const ty = r * (ch * 0.5) + 1.4;
+        const tw = cw * 0.5 - 2.8;
+        const th = ch * 0.5 - 2.8;
 
-        g.strokeStyle = grout;
-        g.lineWidth = 1.4;
-        g.strokeRect(tx + 0.7, ty + 0.7, tw - 1.4, th - 1.4);
-
-        g.strokeStyle = hi;
-        g.lineWidth = 1;
+        const shadeIdx = (r * 7 + c * 11 + (r ^ c)) % palette.length;
+        g.fillStyle = palette[shadeIdx]!;
         g.beginPath();
-        g.moveTo(tx + 2, ty + th - 2);
-        g.lineTo(tx + 2, ty + 2);
-        g.lineTo(tx + tw - 2, ty + 2);
+        g.roundRect(tx, ty, tw, th, 5);
+        g.fill();
+
+        // Subtle sunlit top-left bevel lip on every rounded paver
+        g.strokeStyle = this.evening ? 'rgba(148, 163, 184, 0.14)' : 'rgba(255, 253, 248, 0.6)';
+        g.lineWidth = 1.2;
+        g.beginPath();
+        g.roundRect(tx + 0.8, ty + 0.8, tw - 1.6, th - 1.6, 4.5);
         g.stroke();
       }
     }
 
-    // Subtle micro-speck tactile surface finish
-    g.fillStyle = this.evening ? 'rgba(255,255,255,0.025)' : 'rgba(120, 102, 76, 0.04)';
-    for (let i = 0; i < 600; i++) {
+    // Subtle tactile mineral flecks
+    g.fillStyle = this.evening ? 'rgba(255,255,255,0.025)' : 'rgba(122, 102, 74, 0.045)';
+    for (let i = 0; i < 650; i++) {
       const sx = (i * 197 + 31) % w;
       const sy = (i * 313 + 53) % h;
       g.fillRect(sx, sy, 2, 2);
     }
 
     // 2. Soft recessed perimeter ambient occlusion along all 4 outer arena walls
-    const ao = 34;
-    const aoCol = this.evening ? 'rgba(8, 11, 20, 0.45)' : 'rgba(62, 52, 38, 0.24)';
+    const ao = 38;
+    const aoCol = this.evening ? 'rgba(8, 11, 20, 0.48)' : 'rgba(58, 46, 32, 0.28)';
     const edges: Array<[number, number, number, number, number, number, number, number]> = [
       [0, 0, 0, ao, 0, 0, w, ao],
       [0, 0, ao, 0, 0, 0, ao, h],
@@ -548,16 +622,14 @@ export class FloorDecalSurface {
       g.save();
       g.lineCap = 'round';
       const drawWallAO = (x1: number, y1: number, x2: number, y2: number) => {
-        // Wide soft contact halo
-        g.strokeStyle = this.evening ? 'rgba(6, 9, 16, 0.34)' : 'rgba(54, 42, 28, 0.16)';
-        g.lineWidth = 34;
+        g.strokeStyle = this.evening ? 'rgba(6, 9, 16, 0.38)' : 'rgba(36, 26, 16, 0.24)';
+        g.lineWidth = 40;
         g.beginPath();
         g.moveTo(x1, y1);
         g.lineTo(x2, y2);
         g.stroke();
 
-        // Tight dark base crease right where wall meets floor
-        g.strokeStyle = this.evening ? 'rgba(4, 6, 12, 0.55)' : 'rgba(44, 34, 22, 0.28)';
+        g.strokeStyle = this.evening ? 'rgba(4, 6, 12, 0.58)' : 'rgba(28, 20, 12, 0.38)';
         g.lineWidth = 22;
         g.beginPath();
         g.moveTo(x1, y1);
@@ -592,7 +664,7 @@ export class FloorDecalSurface {
   public stampTread(x: number, y: number, angle: number): void {
     const px = x * this.pxPerUnit;
     const py = y * this.pxPerUnit;
-    const col = this.evening ? 'rgba(12, 16, 26, 0.36)' : 'rgba(98, 84, 66, 0.24)';
+    const col = this.evening ? 'rgba(12, 16, 26, 0.38)' : 'rgba(98, 84, 66, 0.25)';
 
     for (const ctx of [this.decalCtx, this.ctx]) {
       ctx.save();

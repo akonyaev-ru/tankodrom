@@ -4,7 +4,6 @@ import './style.css';
 import { Simulation, WEAPON_LABELS } from './sim/engine';
 import { FIXED_DT, type ControlScheme, type PlayerConfig, type TankInput } from './sim/types';
 import { COLOR_PRESETS, DECAL_STYLES, makeSkin, TURRET_STYLES } from './sim/skins';
-import { BotController } from './ai/bot';
 import { ToyDioramaRenderer } from './render/renderer';
 import { InputManager } from './input/input';
 import { SoundEngine } from './audio/sound';
@@ -13,7 +12,7 @@ import {
   loadProfile,
   saveProfile,
   type BackdropTheme,
-  type GameModeId,
+  type PlayerCountMode,
   type SavedProfile,
 } from './ui/storage';
 
@@ -31,9 +30,6 @@ const matchOverSummaryEl = document.getElementById('matchOverSummary')!;
 const matchOverScoresEl = document.getElementById('matchOverScores')!;
 
 const playersSetupListEl = document.getElementById('playersSetupList')!;
-const botOptionsRowEl = document.getElementById('botOptionsRow')!;
-const botCountSelect = document.getElementById('botCountSelect') as HTMLSelectElement;
-const botArchetypeSelect = document.getElementById('botArchetypeSelect') as HTMLSelectElement;
 const backdropSelect = document.getElementById('backdropSelect') as HTMLSelectElement;
 const winScoreSelect = document.getElementById('winScoreSelect') as HTMLSelectElement;
 const chkDestructible = document.getElementById('chkDestructible') as HTMLInputElement;
@@ -62,9 +58,9 @@ const keyClusterGridEl = document.getElementById('keyClusterGrid')!;
 const liveKeysReadoutEl = document.getElementById('liveKeysReadout')!;
 const gamepadStatusBoxEl = document.getElementById('gamepadStatusBox')!;
 
-const modeTabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mode]'));
+const playerCountButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-players]'));
 
-// Progressive fallback for <dialog closedby="any"> on browsers without closedBy support (Modern Web Guidance)
+// Progressive fallback for <dialog closedby="any">
 if (!('closedBy' in HTMLDialogElement.prototype)) {
   const outside = (e: PointerEvent, dialog: HTMLDialogElement) => {
     const r = dialog.getBoundingClientRect();
@@ -86,7 +82,6 @@ const sound = new SoundEngine();
 sound.setMuted(profile.muted);
 
 const renderer = new ToyDioramaRenderer(stageEl, profile.backdrop);
-const botAI = new BotController();
 const input = new InputManager(renderer.renderer.domElement, () => {
   refreshGamepadBadge();
   renderPlayersSetup();
@@ -99,49 +94,30 @@ let paused = false;
 let hasActiveMatch = false;
 let garageActiveSlot = 0;
 
-function buildPlayersForMode(demoAttract: boolean): PlayerConfig[] {
-  if (demoAttract) {
-    return [
-      { id: 1, name: 'Синий', isBot: true, archetype: 'tactician', control: 'bot', skin: profile.skins[0] },
-      { id: 2, name: 'Красный', isBot: true, archetype: 'berserk', control: 'bot', skin: profile.skins[1] },
-    ];
-  }
-
-  if (profile.mode === '1p') {
-    const list: PlayerConfig[] = [
-      { id: 1, name: 'Игрок 1', isBot: false, archetype: 'tactician', control: profile.controls[0], skin: profile.skins[0] },
-      { id: 2, name: 'Бот 1', isBot: true, archetype: profile.botArchetype, control: 'bot', skin: profile.skins[1] },
-    ];
-    if (profile.botCount1P === 2) {
-      list.push({ id: 3, name: 'Бот 2', isBot: true, archetype: profile.botArchetype, control: 'bot', skin: profile.skins[2] });
-    }
-    return list;
-  }
-
-  if (profile.mode === '2p') {
-    return [
-      { id: 1, name: 'Игрок 1', isBot: false, archetype: 'tactician', control: profile.controls[0], skin: profile.skins[0] },
-      { id: 2, name: 'Игрок 2', isBot: false, archetype: 'tactician', control: profile.controls[1], skin: profile.skins[1] },
-    ];
-  }
-
-  return [
-    { id: 1, name: 'Игрок 1', isBot: false, archetype: 'tactician', control: profile.controls[0], skin: profile.skins[0] },
-    { id: 2, name: 'Игрок 2', isBot: false, archetype: 'tactician', control: profile.controls[1], skin: profile.skins[1] },
-    { id: 3, name: 'Игрок 3', isBot: false, archetype: 'tactician', control: profile.controls[2], skin: profile.skins[2] },
-  ];
+function buildPlayers(count: PlayerCountMode): PlayerConfig[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: i + 1,
+    name: `Игрок ${i + 1}`,
+    control: profile.controls[i]!,
+    skin: profile.skins[i]!,
+  }));
 }
 
-function initSimulation(demoAttract: boolean): void {
-  const players = buildPlayersForMode(demoAttract);
+function getMazeDimensions(playerCount: PlayerCountMode): { cols: number; rows: number } {
+  if (playerCount === 4) return { cols: 11, rows: 7 };
+  if (playerCount === 3) return { cols: 10, rows: 7 };
+  return { cols: 9, rows: 6 };
+}
+
+function initSimulation(showcasePreview: boolean): void {
+  const count = profile.playerCount;
+  const players = buildPlayers(count);
   const seed = Math.floor(Math.random() * 900000) + 100000;
-  const cols = players.length >= 3 ? 10 : 9;
-  const rows = players.length >= 3 ? 7 : 6;
+  const { cols, rows } = getMazeDimensions(count);
   sim = new Simulation(players, { ...profile.settings, cols, rows }, seed);
-  if (demoAttract) {
+  if (showcasePreview) {
     sim.state.roundPhase = 'playing';
   }
-  botAI.reset();
   input.resetFireState();
   updateHudDom();
 }
@@ -182,11 +158,9 @@ function resumeMatch(): void {
 }
 
 function syncFormFromProfile(): void {
-  modeTabButtons.forEach((btn) => {
-    btn.setAttribute('aria-selected', String(btn.dataset.mode === profile.mode));
+  playerCountButtons.forEach((btn) => {
+    btn.setAttribute('aria-selected', String(Number(btn.dataset.players) === profile.playerCount));
   });
-  botCountSelect.value = String(profile.botCount1P);
-  botArchetypeSelect.value = profile.botArchetype;
   backdropSelect.value = profile.backdrop;
   btnBackdropHud.textContent = `Фон: ${BACKDROP_LABELS[profile.backdrop].split(' ')[0]}`;
   winScoreSelect.value = String(profile.settings.winScore);
@@ -194,7 +168,6 @@ function syncFormFromProfile(): void {
   chkPortals.checked = profile.settings.enablePortals;
   chkBoosts.checked = profile.settings.enableBoostPads;
   chkPowerups.checked = profile.settings.enablePowerups;
-  botOptionsRowEl.hidden = profile.mode !== '1p';
   updateMuteButton();
   renderPlayersSetup();
 }
@@ -202,12 +175,14 @@ function syncFormFromProfile(): void {
 function getControlOptions(): Array<{ value: ControlScheme; label: string }> {
   const opts: Array<{ value: ControlScheme; label: string }> = [
     { value: 'wasd', label: 'WASD + Q / Space' },
-    { value: 'arrows', label: 'Стрелки + Space / Enter' },
+    { value: 'arrows', label: 'Стрелки + Enter / /' },
     { value: 'ijkl', label: 'IJKL + U / O' },
+    { value: 'tfgh', label: 'TFGH + R / Y' },
+    { value: 'numpad', label: 'Numpad 8456 + 0' },
     { value: 'mouse', label: 'Мышь (курсор + ЛКМ)' },
   ];
   const pads = input.getConnectedGamepads();
-  for (let i = 0; i < Math.max(2, pads.length); i++) {
+  for (let i = 0; i < 4; i++) {
     const found = pads.find((p) => p.index === i);
     opts.push({
       value: `gamepad${i}` as ControlScheme,
@@ -218,11 +193,10 @@ function getControlOptions(): Array<{ value: ControlScheme; label: string }> {
 }
 
 function renderPlayersSetup(): void {
-  const humanCount = profile.mode === '1p' ? 1 : profile.mode === '2p' ? 2 : 3;
   const controlOptions = getControlOptions();
   playersSetupListEl.innerHTML = '';
 
-  for (let i = 0; i < humanCount; i++) {
+  for (let i = 0; i < profile.playerCount; i++) {
     const row = document.createElement('div');
     row.className = 'player-row';
 
@@ -261,7 +235,10 @@ function renderGarage(): void {
   const skin = profile.skins[garageActiveSlot]!;
   garageControlsEl.innerHTML = '';
 
-  const buildGroup = (title: string, items: Array<{ label: string; active: boolean; dotHex?: string; onClick: () => void }>) => {
+  const buildGroup = (
+    title: string,
+    items: Array<{ label: string; active: boolean; dotHex?: string; onClick: () => void }>,
+  ) => {
     const wrap = document.createElement('div');
     const h = document.createElement('h2');
     h.className = 'garage-section-title';
@@ -342,7 +319,7 @@ function applyLiveSkin(slot: number): void {
 
 const CLUSTERS = [
   {
-    title: 'Игрок 1 (WASD)',
+    title: 'Игрок 1 (WASD + Q)',
     keys: [
       { code: 'KeyW', label: 'W' },
       { code: 'KeyA', label: 'A' },
@@ -352,23 +329,33 @@ const CLUSTERS = [
     ],
   },
   {
-    title: 'Игрок 2 (Стрелки)',
+    title: 'Игрок 2 (Стрелки + Enter)',
     keys: [
       { code: 'ArrowUp', label: '↑' },
       { code: 'ArrowLeft', label: '←' },
       { code: 'ArrowDown', label: '↓' },
       { code: 'ArrowRight', label: '→' },
-      { code: 'Space', label: 'Space' },
+      { code: 'Enter', label: 'Enter' },
     ],
   },
   {
-    title: 'Игрок 3 (IJKL)',
+    title: 'Игрок 3 (IJKL + U)',
     keys: [
       { code: 'KeyI', label: 'I' },
       { code: 'KeyJ', label: 'J' },
       { code: 'KeyK', label: 'K' },
       { code: 'KeyL', label: 'L' },
       { code: 'KeyU', label: 'U' },
+    ],
+  },
+  {
+    title: 'Игрок 4 (TFGH + R / Numpad)',
+    keys: [
+      { code: 'KeyT', label: 'T' },
+      { code: 'KeyF', label: 'F' },
+      { code: 'KeyG', label: 'G' },
+      { code: 'KeyH', label: 'H' },
+      { code: 'KeyR', label: 'R' },
     ],
   },
 ];
@@ -402,7 +389,7 @@ function renderKeyTester(): void {
   const pads = input.getConnectedGamepads();
   gamepadStatusBoxEl.textContent =
     pads.length > 0
-      ? `Подключено геймпадов: ${pads.length} (${pads.map((p) => `#${p.index + 1} ${p.id.slice(0, 28)}`).join(', ')})`
+      ? `Подключено геймпадов: ${pads.length} (${pads.map((p) => `#${p.index + 1} ${p.id.slice(0, 26)}`).join(', ')})`
       : 'Геймпады не обнаружены — подключи контроллер и нажми любую кнопку на нём.';
 }
 
@@ -410,7 +397,7 @@ function refreshGamepadBadge(): void {
   const pads = input.getConnectedGamepads();
   gamepadBadgeEl.hidden = pads.length === 0;
   if (pads.length > 0) {
-    gamepadBadgeEl.textContent = `Геймпад: ${pads.length}`;
+    gamepadBadgeEl.textContent = `Геймпадов: ${pads.length}`;
   }
 }
 
@@ -422,7 +409,6 @@ function updateMuteButton(): void {
 }
 
 function updateHudDom(): void {
-  // Iconic reference floating score pill (`2 : 1`)
   scorePillEl.innerHTML = '';
   sim.state.tanks.forEach((t, idx) => {
     if (idx > 0) {
@@ -440,7 +426,6 @@ function updateHudDom(): void {
     scorePillEl.appendChild(entry);
   });
 
-  // Bottom status chips
   playerStatusRowEl.innerHTML = '';
   for (const t of sim.state.tanks) {
     const chip = document.createElement('div');
@@ -469,7 +454,6 @@ function updateHudDom(): void {
 
   seedBadgeEl.textContent = `Раунд ${sim.state.roundNumber} · #${sim.state.seed}`;
 
-  // Center banner for countdown / round winner
   if (!inLobby && sim.state.roundPhase === 'countdown') {
     centerBannerEl.hidden = false;
     centerBannerEl.textContent = `Раунд ${sim.state.roundNumber} — К бою!`;
@@ -501,28 +485,25 @@ function updateHudDom(): void {
 }
 
 // Event bindings
-modeTabButtons.forEach((btn) => {
+playerCountButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
-    profile.mode = btn.dataset.mode as GameModeId;
+    const n = Number(btn.dataset.players) as PlayerCountMode;
+    profile.playerCount = n;
     saveProfile(profile);
     syncFormFromProfile();
+    if (!hasActiveMatch) {
+      initSimulation(true);
+    }
   });
 });
 
-botCountSelect.addEventListener('change', () => {
-  profile.botCount1P = botCountSelect.value === '2' ? 2 : 1;
-  saveProfile(profile);
-});
-botArchetypeSelect.addEventListener('change', () => {
-  profile.botArchetype = botArchetypeSelect.value as SavedProfile['botArchetype'];
-  saveProfile(profile);
-});
 backdropSelect.addEventListener('change', () => {
   profile.backdrop = backdropSelect.value as BackdropTheme;
   renderer.setBackdropTheme(profile.backdrop);
   btnBackdropHud.textContent = `Фон: ${BACKDROP_LABELS[profile.backdrop].split(' ')[0]}`;
   saveProfile(profile);
 });
+
 btnBackdropHud.addEventListener('click', () => {
   const order: BackdropTheme[] = ['courtyard', 'studio', 'evening'];
   const next = order[(order.indexOf(profile.backdrop) + 1) % order.length]!;
@@ -533,6 +514,7 @@ btnBackdropHud.addEventListener('click', () => {
   saveProfile(profile);
   (document.activeElement as HTMLElement | null)?.blur();
 });
+
 winScoreSelect.addEventListener('change', () => {
   profile.settings.winScore = Number(winScoreSelect.value);
   saveProfile(profile);
@@ -604,7 +586,7 @@ window.addEventListener('keyup', () => {
 
 window.addEventListener('resize', () => renderer.resize());
 
-// Start in live attract-mode diorama behind the lobby card
+// Start with a clean sunlit showcase diorama behind the 2-4P lobby
 syncFormFromProfile();
 refreshGamepadBadge();
 initSimulation(true);
@@ -617,7 +599,8 @@ function frame(now: number): void {
   const frameDt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
 
-  const shouldSimulate = !paused && !garageDialog.open && !keyTesterDialog.open;
+  // In live gameplay (not lobby/paused/modal), step deterministic 2D physics for all 2-4 human players
+  const shouldSimulate = !inLobby && !paused && !garageDialog.open && !keyTesterDialog.open;
   if (shouldSimulate) {
     accumulator += frameDt;
     while (accumulator >= FIXED_DT) {
@@ -625,24 +608,22 @@ function frame(now: number): void {
       for (let i = 0; i < sim.state.tanks.length; i++) {
         const tank = sim.state.tanks[i]!;
         const cfg = sim.players[i]!;
-        if (tank.isBot) {
-          inputs.set(tank.id, botAI.computeInput(sim.state, tank, FIXED_DT));
-        } else {
-          inputs.set(
-            tank.id,
-            input.sampleTankInput(tank, cfg.control, (cx, cy) => renderer.screenToWorld(cx, cy)),
-          );
-        }
+        inputs.set(
+          tank.id,
+          input.sampleTankInput(tank, cfg.control, (cx, cy) => renderer.screenToWorld(cx, cy)),
+        );
       }
       sim.step(inputs, FIXED_DT);
       const events = sim.consumeEvents();
       renderer.handleEvents(events);
-      if (!inLobby) sound.handleEvents(events);
+      sound.handleEvents(events);
       accumulator -= FIXED_DT;
     }
+  } else {
+    // Advance ambient clock for swirling portals & floating crates while in lobby/showcase
+    sim.state.time += frameDt;
   }
 
-  // Gather live laser aim previews
   const laserPreviews = sim.state.tanks
     .filter((t) => t.alive && t.weapon === 'laser')
     .map((t) => ({ points: sim.getLaserPreview(t), color: t.skin.accentHex }));
