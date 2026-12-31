@@ -8,7 +8,14 @@ import { BotController } from './ai/bot';
 import { ToyDioramaRenderer } from './render/renderer';
 import { InputManager } from './input/input';
 import { SoundEngine } from './audio/sound';
-import { loadProfile, saveProfile, type GameModeId, type SavedProfile } from './ui/storage';
+import {
+  BACKDROP_LABELS,
+  loadProfile,
+  saveProfile,
+  type BackdropTheme,
+  type GameModeId,
+  type SavedProfile,
+} from './ui/storage';
 
 const stageEl = document.getElementById('stage')!;
 const scorePillEl = document.getElementById('scorePill')!;
@@ -27,6 +34,7 @@ const playersSetupListEl = document.getElementById('playersSetupList')!;
 const botOptionsRowEl = document.getElementById('botOptionsRow')!;
 const botCountSelect = document.getElementById('botCountSelect') as HTMLSelectElement;
 const botArchetypeSelect = document.getElementById('botArchetypeSelect') as HTMLSelectElement;
+const backdropSelect = document.getElementById('backdropSelect') as HTMLSelectElement;
 const winScoreSelect = document.getElementById('winScoreSelect') as HTMLSelectElement;
 const chkDestructible = document.getElementById('chkDestructible') as HTMLInputElement;
 const chkPortals = document.getElementById('chkPortals') as HTMLInputElement;
@@ -35,6 +43,7 @@ const chkPowerups = document.getElementById('chkPowerups') as HTMLInputElement;
 
 const btnMute = document.getElementById('btnMute') as HTMLButtonElement;
 const soundWaves = document.getElementById('soundWaves')!;
+const btnBackdropHud = document.getElementById('btnBackdropHud') as HTMLButtonElement;
 const btnPause = document.getElementById('btnPause') as HTMLButtonElement;
 const btnResumeMatch = document.getElementById('btnResumeMatch') as HTMLButtonElement;
 const btnStartMatch = document.getElementById('btnStartMatch') as HTMLButtonElement;
@@ -76,7 +85,7 @@ const profile: SavedProfile = loadProfile();
 const sound = new SoundEngine();
 sound.setMuted(profile.muted);
 
-const renderer = new ToyDioramaRenderer(stageEl);
+const renderer = new ToyDioramaRenderer(stageEl, profile.backdrop);
 const botAI = new BotController();
 const input = new InputManager(renderer.renderer.domElement, () => {
   refreshGamepadBadge();
@@ -178,6 +187,8 @@ function syncFormFromProfile(): void {
   });
   botCountSelect.value = String(profile.botCount1P);
   botArchetypeSelect.value = profile.botArchetype;
+  backdropSelect.value = profile.backdrop;
+  btnBackdropHud.textContent = `Фон: ${BACKDROP_LABELS[profile.backdrop].split(' ')[0]}`;
   winScoreSelect.value = String(profile.settings.winScore);
   chkDestructible.checked = profile.settings.enableDestructible;
   chkPortals.checked = profile.settings.enablePortals;
@@ -505,6 +516,22 @@ botCountSelect.addEventListener('change', () => {
 botArchetypeSelect.addEventListener('change', () => {
   profile.botArchetype = botArchetypeSelect.value as SavedProfile['botArchetype'];
   saveProfile(profile);
+});
+backdropSelect.addEventListener('change', () => {
+  profile.backdrop = backdropSelect.value as BackdropTheme;
+  renderer.setBackdropTheme(profile.backdrop);
+  btnBackdropHud.textContent = `Фон: ${BACKDROP_LABELS[profile.backdrop].split(' ')[0]}`;
+  saveProfile(profile);
+});
+btnBackdropHud.addEventListener('click', () => {
+  const order: BackdropTheme[] = ['courtyard', 'studio', 'evening'];
+  const next = order[(order.indexOf(profile.backdrop) + 1) % order.length]!;
+  profile.backdrop = next;
+  backdropSelect.value = next;
+  renderer.setBackdropTheme(next);
+  btnBackdropHud.textContent = `Фон: ${BACKDROP_LABELS[next].split(' ')[0]}`;
+  saveProfile(profile);
+  (document.activeElement as HTMLElement | null)?.blur();
 });
 winScoreSelect.addEventListener('change', () => {
   profile.settings.winScore = Number(winScoreSelect.value);

@@ -1,11 +1,11 @@
 export const CELL_SIZE = 100;
-export const WALL_HALF = 6;
+export const WALL_HALF = 7;
 export const FIXED_DT = 1 / 60;
 
 export const TANK_HALF_LEN = 21;
 export const TANK_HALF_WID = 16.5;
-export const TANK_CAPSULE_SPINE = 5.5;
-export const TANK_CAPSULE_RADIUS = 16;
+export const TANK_CAPSULE_SPINE = 5;
+export const TANK_CAPSULE_RADIUS = 16.5;
 export const MUZZLE_LEN = 27;
 
 export const PORTAL_RADIUS = 22;

@@ -499,7 +499,7 @@ export class Simulation {
           ? { speed: 290, r: 7.2, life: 1.65, maxBounces: 6, grace: 0.22, wallDmg: 2 }
           : kind === 'homing'
             ? { speed: 245, r: 6.2, life: 7.5, maxBounces: 2, grace: 0.35, wallDmg: 2 }
-            : { speed: 345, r: 5.2, life: 7.5, maxBounces: 10, grace: 0.14, wallDmg: 1 };
+            : { speed: 345, r: 5.2, life: 5.5, maxBounces: 9, grace: 0.14, wallDmg: 1 };
 
     // Anti-spawn-through-wall sweep from tank center to muzzle tip
     const muzzleHit = sweepSegment(
@@ -519,8 +519,8 @@ export class Simulation {
     let grace = spec.grace;
 
     if (muzzleHit && muzzleHit.kind === 'wall') {
-      spawnX = muzzleHit.x + muzzleHit.nx * 0.4;
-      spawnY = muzzleHit.y + muzzleHit.ny * 0.4;
+      spawnX = muzzleHit.x + muzzleHit.nx * 1.2;
+      spawnY = muzzleHit.y + muzzleHit.ny * 1.2;
       const dot = vx * muzzleHit.nx + vy * muzzleHit.ny;
       if (dot < 0) {
         vx -= 2 * dot * muzzleHit.nx;
@@ -529,7 +529,8 @@ export class Simulation {
         vx = (vx / nlen) * spec.speed;
         vy = (vy / nlen) * spec.speed;
         bounces = 1;
-        grace = 0; // immediate flush-wall bounce can self-hit just like Tank Trouble!
+        // Keep brief muzzle grace so firing near a wall doesn't explode inside your own nose on frame 0
+        grace = Math.max(0.11, spec.grace * 0.8);
         if (muzzleHit.wall && muzzleHit.wall.kind === 'crackable') {
           this.damageWall(muzzleHit.wall, spec.wallDmg);
         }
@@ -732,8 +733,15 @@ export class Simulation {
             const ny = proj.vy / spd;
             const sx = hit.portal.x;
             const sy = hit.portal.y;
-            proj.x = dest.x + nx * (dest.radius + proj.radius + 3);
-            proj.y = dest.y + ny * (dest.radius + proj.radius + 3);
+            const exitDist = dest.radius + proj.radius + 3;
+            const exitCheck = sweepSegment(st.maze, dest.x, dest.y, nx * exitDist, ny * exitDist, proj.radius);
+            if (exitCheck && exitCheck.kind === 'wall') {
+              proj.x = exitCheck.x + exitCheck.nx * 0.5;
+              proj.y = exitCheck.y + exitCheck.ny * 0.5;
+            } else {
+              proj.x = dest.x + nx * exitDist;
+              proj.y = dest.y + ny * exitDist;
+            }
             proj.portalCooldown = 0.16;
             proj.portalHops++;
             proj.selfGrace = 0;
@@ -824,16 +832,14 @@ export class Simulation {
 
   private steerHomingMissile(proj: Projectile, dt: number): void {
     const st = this.state;
-    // Acquire nearest alive enemy (or any tank after arming if alone)
+    // Always lock onto the nearest alive ENEMY tank (never U-turn into own shooter while an enemy lives!)
     let target: TankState | null = null;
     let bestD = Infinity;
     for (const t of st.tanks) {
-      if (!t.alive) continue;
-      if (!proj.armed && t.id === proj.ownerId) continue;
+      if (!t.alive || t.id === proj.ownerId) continue;
       const d = Math.hypot(t.x - proj.x, t.y - proj.y);
-      const bias = t.id === proj.ownerId ? 220 : 0;
-      if (d + bias < bestD) {
-        bestD = d + bias;
+      if (d < bestD) {
+        bestD = d;
         target = t;
       }
     }

@@ -24,6 +24,7 @@
               <path id="soundWaves" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"></path>
             </svg>
           </button>
+          <button type="button" id="btnBackdropHud" class="toy-chip-btn">Фон</button>
           <button type="button" id="btnOpenGarageHud" class="toy-chip-btn">Гараж</button>
           <button type="button" id="btnPause" class="toy-chip-btn">Меню</button>
         </div>
@@ -89,6 +90,14 @@
 
             <div class="lobby-panel">
               <h2 class="panel-title">Настройки арены</h2>
+              <div class="field-row">
+                <label for="backdropSelect" class="field-label">Окружение</label>
+                <select id="backdropSelect" class="toy-select">
+                  <option value="courtyard">Солнечный полигон</option>
+                  <option value="studio">Светлая студия</option>
+                  <option value="evening">Вечерний полигон</option>
+                </select>
+              </div>
               <div class="field-row">
                 <label for="winScoreSelect" class="field-label">Матч до побед</label>
                 <select id="winScoreSelect" class="toy-select">

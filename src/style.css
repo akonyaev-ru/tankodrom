@@ -27,7 +27,7 @@ body {
   height: 100%;
   font-family: var(--font-sans);
   color: var(--text-main);
-  background: #dfc49e;
+  background: #72a56b;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
@@ -83,10 +83,10 @@ body {
   padding: 9px 24px;
   border-radius: 999px;
   background: var(--surface-pill);
-  border: 1px solid rgba(196, 178, 148, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.72);
   box-shadow:
-    0 5px 0 rgba(173, 151, 118, 0.55),
-    0 10px 24px rgba(52, 38, 22, 0.16);
+    0 5px 0 rgba(30, 41, 59, 0.32),
+    0 12px 28px rgba(10, 16, 30, 0.34);
   font-size: 22px;
   font-weight: 700;
   letter-spacing: 0.02em;

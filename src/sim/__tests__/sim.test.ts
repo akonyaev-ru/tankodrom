@@ -192,7 +192,7 @@ describe('Weapons matrix, destructible walls, shields, and AI', () => {
     expect(shrapnelCount).toBe(10);
   });
 
-  it('FlowField navigates through portals as low-cost shortcuts and bots run cleanly for 600 ticks', () => {
+  it('FlowField navigates through portals as low-cost shortcuts and bots run cleanly without wall suicides', () => {
     const players = makePlayers(2).map((p) => ({ ...p, isBot: true }));
     const sim = new Simulation(players, DEFAULT_SETTINGS, 404);
     sim.state.roundPhase = 'playing';
@@ -201,16 +201,78 @@ describe('Weapons matrix, destructible walls, shields, and AI', () => {
     const ff = computeFlowField(sim.state.maze, 0, 0, 2.2);
     expect(ff.dist[0]).toBe(0);
 
-    for (let tick = 0; tick < 600; tick++) {
+    let selfKills = 0;
+    for (let tick = 0; tick < 900; tick++) {
       const inputs = new Map<number, TankInput>();
       for (const t of sim.state.tanks) {
         inputs.set(t.id, bots.computeInput(sim.state, t, 1 / 60));
       }
       sim.step(inputs);
+      for (const ev of sim.consumeEvents()) {
+        if (ev.type === 'tank_destroyed' && ev.killerId === ev.tankId) {
+          selfKills++;
+        }
+      }
       for (const t of sim.state.tanks) {
         expect(Number.isFinite(t.x)).toBe(true);
         expect(Number.isFinite(t.y)).toBe(true);
       }
     }
+    expect(selfKills).toBeLessThanOrEqual(1);
+  });
+
+  it('bot defeats a stationary opponent cleanly across 5 rounds with zero wall/ricochet self-kills', () => {
+    const players = makePlayers(2);
+    const sim = new Simulation(players, { ...DEFAULT_SETTINGS, winScore: 5 }, 777);
+    const bots = new BotController();
+    const idle: TankInput = { throttle: 0, steer: 0, aimAngle: null, fire: false, fireJustPressed: false };
+
+    let botSelfKills = 0;
+    for (let tick = 0; tick < 60 * 90 && sim.state.roundPhase !== 'match_over'; tick++) {
+      const p1 = sim.state.tanks[0]!;
+      const bot = sim.state.tanks[1]!;
+      const inputs = new Map<number, TankInput>([
+        [p1.id, idle],
+        [bot.id, bots.computeInput(sim.state, bot, 1 / 60)],
+      ]);
+      sim.step(inputs);
+      for (const ev of sim.consumeEvents()) {
+        if (ev.type === 'tank_destroyed' && ev.tankId === bot.id && ev.killerId === bot.id) {
+          botSelfKills++;
+        }
+      }
+    }
+
+    expect(botSelfKills).toBe(0);
+    expect(sim.state.tanks[1]!.score).toBe(5);
+    expect(sim.state.tanks[0]!.score).toBe(0);
+  });
+
+  it('physics: 360-degree tank spin inside tight cell never snags or escapes, and flush-wall firing never frame-0 self-kills', () => {
+    const sim = new Simulation(makePlayers(2), { ...DEFAULT_SETTINGS, enableDestructible: false, enablePortals: false }, 55);
+    sim.state.roundPhase = 'playing';
+    const p1 = sim.state.tanks[0]!;
+    const p2 = sim.state.tanks[1]!;
+    p2.x = 850;
+    p2.y = 550;
+
+    // Spin 360° while pressing into the top-left corner wall
+    p1.x = 24;
+    p1.y = 24;
+    for (let i = 0; i < 120; i++) {
+      sim.step(new Map([[p1.id, { throttle: 0.4, steer: 1, aimAngle: null, fire: false, fireJustPressed: false }]]));
+      expect(p1.x).toBeGreaterThanOrEqual(sim.state.maze.wallHalf + 16);
+      expect(p1.y).toBeGreaterThanOrEqual(sim.state.maze.wallHalf + 16);
+    }
+
+    // Fire flush against the top wall — must bounce cleanly without frame-0 self-explosion
+    p1.x = 50;
+    p1.y = 24;
+    p1.angle = -Math.PI / 2;
+    p1.fireCooldown = 0;
+    sim.step(new Map([[p1.id, { throttle: 0, steer: 0, aimAngle: null, fire: true, fireJustPressed: true }]]));
+    expect(p1.alive).toBe(true);
+    expect(sim.state.projectiles.length).toBe(1);
+    expect(sim.state.projectiles[0]!.bounces).toBe(1);
   });
 });

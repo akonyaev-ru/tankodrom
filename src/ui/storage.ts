@@ -1,12 +1,20 @@
 import { makeSkin } from '../sim/skins';
 import type { BotArchetype, ControlScheme, MatchSettings, TankSkin } from '../sim/types';
 
-const STORAGE_KEY = 'tankodrom_profile_v1';
+const STORAGE_KEY = 'tankodrom_profile_v3';
 
 export type GameModeId = '1p' | '2p' | '3p';
+export type BackdropTheme = 'courtyard' | 'studio' | 'evening';
+
+export const BACKDROP_LABELS: Record<BackdropTheme, string> = {
+  courtyard: 'Солнечный полигон',
+  studio: 'Светлая студия',
+  evening: 'Вечерний полигон',
+};
 
 export interface SavedProfile {
   mode: GameModeId;
+  backdrop: BackdropTheme;
   botCount1P: 1 | 2;
   botArchetype: BotArchetype;
   controls: [ControlScheme, ControlScheme, ControlScheme];
@@ -18,6 +26,7 @@ export interface SavedProfile {
 export function createDefaultProfile(): SavedProfile {
   return {
     mode: '1p',
+    backdrop: 'courtyard',
     botCount1P: 1,
     botArchetype: 'tactician',
     controls: ['wasd', 'arrows', 'ijkl'],
@@ -47,6 +56,8 @@ export function loadProfile(): SavedProfile {
     const parsed = JSON.parse(raw) as Partial<SavedProfile>;
     return {
       mode: parsed.mode === '2p' || parsed.mode === '3p' ? parsed.mode : '1p',
+      backdrop:
+        parsed.backdrop === 'studio' || parsed.backdrop === 'evening' ? parsed.backdrop : 'courtyard',
       botCount1P: parsed.botCount1P === 2 ? 2 : 1,
       botArchetype:
         parsed.botArchetype === 'rookie' ||
