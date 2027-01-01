@@ -1,10 +1,11 @@
 import {
-  BOOST_HALF_SIZE,
   CRATE_RADIUS,
   FIXED_DT,
   MINE_RADIUS,
   MINE_TRIGGER_RADIUS,
   MUZZLE_LEN,
+  NITRO_DURATION,
+  NITRO_RADIUS,
   TANK_CAPSULE_RADIUS,
   type MatchSettings,
   type Mine,
@@ -69,6 +70,9 @@ export class Simulation {
     this.settings = { ...settings };
     this.rng = new SeededRNG(seed);
     this.state = this.createInitialState(seed);
+    if (this.settings.enableBoostPads) {
+      this.spawnNitro();
+    }
   }
 
   private createInitialState(seed: number): SimState {
@@ -113,8 +117,10 @@ export class Simulation {
       projectiles: [],
       mines: [],
       crates: [],
+      nitros: [],
       lasers: [],
       crateSpawnTimer: 3.4,
+      nitroSpawnTimer: 5.5,
       nextEntityId: 1,
       events: [],
     };
@@ -133,11 +139,13 @@ export class Simulation {
     this.state.projectiles = [];
     this.state.mines = [];
     this.state.crates = [];
+    this.state.nitros = [];
     this.state.lasers = [];
     this.state.roundPhase = 'countdown';
     this.state.phaseTimer = 0.85;
     this.state.roundWinnerId = null;
     this.state.crateSpawnTimer = 3.2;
+    this.state.nitroSpawnTimer = 5.5;
 
     this.state.tanks.forEach((t, idx) => {
       const sp = spawns[idx] ?? { x: 50, y: 50, angle: 0 };
@@ -160,6 +168,10 @@ export class Simulation {
       t.treadAccum = 0;
       t.score = scores.get(t.id) ?? 0;
     });
+
+    if (this.settings.enableBoostPads) {
+      this.spawnNitro();
+    }
   }
 
   public consumeEvents(): SimEvent[] {
@@ -238,6 +250,19 @@ export class Simulation {
       }
     }
 
+    // 5b. Collectible 3D Nitro Canister spawning (independent of weapon crates!)
+    if (this.settings.enableBoostPads) {
+      st.nitroSpawnTimer -= dt;
+      const maxNitros = st.tanks.length >= 3 ? 2 : 1;
+      if (st.nitroSpawnTimer <= 0 && st.nitros.length < maxNitros) {
+        this.spawnNitro();
+        st.nitroSpawnTimer = this.rng.range(6.2, 9.2);
+      }
+      for (const n of st.nitros) {
+        n.bobPhase += dt * 3.8;
+      }
+    }
+
     // 6. Round end check (allow 1.2s tie window if last two die near-simultaneously)
     const aliveTanks = st.tanks.filter((t) => t.alive);
     if (st.tanks.length >= 2 && aliveTanks.length <= 1) {
@@ -287,23 +312,11 @@ export class Simulation {
       steer = Math.max(-1, Math.min(1, diff * 4.5));
     }
 
-    // Check boost pads
-    for (const pad of st.maze.boostPads) {
-      if (
-        Math.abs(tank.x - pad.x) < BOOST_HALF_SIZE + 8 &&
-        Math.abs(tank.y - pad.y) < BOOST_HALF_SIZE + 8
-      ) {
-        if (tank.boostTimer <= 0.12) {
-          st.events.push({ type: 'boost', tankId: tank.id, x: tank.x, y: tank.y });
-        }
-        tank.boostTimer = 0.55;
-      }
-    }
-
-    const boostMult = tank.boostTimer > 0 ? 1.65 : 1.0;
+    const boostMult = tank.boostTimer > 0 ? 1.58 : 1.0;
+    const turnMult = tank.boostTimer > 0 ? 1.26 : 1.0;
     const speed = TANK_MOVE_SPEED * boostMult * (throttle < 0 ? TANK_REVERSE_MULT : 1.0);
 
-    tank.angle = wrapAngle(tank.angle + steer * TANK_TURN_SPEED * dt);
+    tank.angle = wrapAngle(tank.angle + steer * TANK_TURN_SPEED * turnMult * dt);
     const dx = Math.cos(tank.angle) * throttle * speed * dt;
     const dy = Math.sin(tank.angle) * throttle * speed * dt;
 
@@ -365,6 +378,16 @@ export class Simulation {
           y: crate.y,
         });
         st.crates.splice(i, 1);
+      }
+    }
+
+    // Collectible 3D Nitro Canister pickups (4.0s turbo boost without replacing current weapon!)
+    for (let i = st.nitros.length - 1; i >= 0; i--) {
+      const nitro = st.nitros[i]!;
+      if (Math.hypot(tank.x - nitro.x, tank.y - nitro.y) < TANK_CAPSULE_RADIUS + NITRO_RADIUS) {
+        tank.boostTimer = NITRO_DURATION;
+        st.events.push({ type: 'boost', tankId: tank.id, x: nitro.x, y: nitro.y });
+        st.nitros.splice(i, 1);
       }
     }
 
@@ -1057,8 +1080,8 @@ export class Simulation {
         const pos = cellCenter(c, r, st.maze.cellSize);
         const busy =
           st.crates.some((k) => k.col === c && k.row === r) ||
+          st.nitros.some((n) => n.col === c && n.row === r) ||
           st.maze.portals.some((p) => p.col === c && p.row === r) ||
-          st.maze.boostPads.some((b) => b.col === c && b.row === r) ||
           st.tanks.some((t) => t.alive && Math.hypot(t.x - pos.x, t.y - pos.y) < 75);
         if (!busy) candidates.push({ c, r });
       }
@@ -1074,6 +1097,36 @@ export class Simulation {
       x: pos.x,
       y: pos.y,
       weapon: this.rng.pick(POWERUP_POOL),
+      bobPhase: this.rng.range(0, Math.PI * 2),
+    });
+  }
+
+  public spawnNitro(): void {
+    const st = this.state;
+    const { cols, rows } = st.maze;
+    const candidates: Array<{ c: number; r: number }> = [];
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const pos = cellCenter(c, r, st.maze.cellSize);
+        const busy =
+          st.crates.some((k) => k.col === c && k.row === r) ||
+          st.nitros.some((n) => n.col === c && n.row === r) ||
+          st.maze.portals.some((p) => p.col === c && p.row === r) ||
+          st.tanks.some((t) => t.alive && Math.hypot(t.x - pos.x, t.y - pos.y) < 85);
+        if (!busy) candidates.push({ c, r });
+      }
+    }
+
+    if (candidates.length === 0) return;
+    const chosen = this.rng.pick(candidates);
+    const pos = cellCenter(chosen.c, chosen.r, st.maze.cellSize);
+    st.nitros.push({
+      id: st.nextEntityId++,
+      col: chosen.c,
+      row: chosen.r,
+      x: pos.x,
+      y: pos.y,
       bobPhase: this.rng.range(0, Math.PI * 2),
     });
   }

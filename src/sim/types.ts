@@ -9,7 +9,8 @@ export const TANK_CAPSULE_RADIUS = 16.5;
 export const MUZZLE_LEN = 27;
 
 export const PORTAL_RADIUS = 22;
-export const BOOST_HALF_SIZE = 28;
+export const NITRO_RADIUS = 16;
+export const NITRO_DURATION = 4.0;
 export const CRATE_RADIUS = 16;
 export const MINE_RADIUS = 12;
 export const MINE_TRIGGER_RADIUS = 30;
@@ -35,14 +36,13 @@ export interface Portal {
   color: 'cyan' | 'magenta';
 }
 
-export interface BoostPad {
+export interface NitroPickup {
   id: number;
   col: number;
   row: number;
   x: number;
   y: number;
-  dirX: number;
-  dirY: number;
+  bobPhase: number;
 }
 
 export interface Maze {
@@ -55,7 +55,6 @@ export interface Maze {
   /** [rows][cols + 1] vertical edges */
   vWalls: WallEdge[][];
   portals: Portal[];
-  boostPads: BoostPad[];
   version: number;
   seed: number;
 }
@@ -227,8 +226,10 @@ export interface SimState {
   projectiles: Projectile[];
   mines: Mine[];
   crates: WeaponCrate[];
+  nitros: NitroPickup[];
   lasers: LaserBeamVisual[];
   crateSpawnTimer: number;
+  nitroSpawnTimer: number;
   nextEntityId: number;
   events: SimEvent[];
 }

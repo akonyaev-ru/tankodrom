@@ -28,11 +28,6 @@ export function computeFlowField(
   const viaCrackable = new Uint8Array(total);
   const viaPortal = new Uint8Array(total);
 
-  const boostSet = new Set<number>();
-  for (const pad of maze.boostPads) {
-    boostSet.add(pad.row * cols + pad.col);
-  }
-
   const portalByCell = new Map<number, number>();
   for (const p of maze.portals) {
     const dest = maze.portals.find((o) => o.id === p.targetId);
@@ -75,8 +70,7 @@ export function computeFlowField(
     for (const n of neighbors) {
       const nIdx = n.row * cols + n.col;
       if (visited[nIdx]) continue;
-      let stepCost = n.crackable ? crackableCost : 1.0;
-      if (!n.crackable && boostSet.has(nIdx)) stepCost = 0.78;
+      const stepCost = n.crackable ? crackableCost : 1.0;
       const cand = baseD + stepCost;
       if (cand < dist[nIdx]!) {
         dist[nIdx] = cand;

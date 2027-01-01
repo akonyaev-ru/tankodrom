@@ -2,22 +2,21 @@ import '@fontsource-variable/rubik';
 import './style.css';
 
 import { Simulation, WEAPON_LABELS } from './sim/engine';
-import { FIXED_DT, type ControlScheme, type PlayerConfig, type TankInput } from './sim/types';
+import { FIXED_DT, NITRO_DURATION, type ControlScheme, type PlayerConfig, type TankInput } from './sim/types';
 import { COLOR_PRESETS, DECAL_STYLES, makeSkin, TURRET_STYLES } from './sim/skins';
 import { ToyDioramaRenderer } from './render/renderer';
+import { GarageTankPreview } from './render/garagePreview';
 import { InputManager } from './input/input';
 import { SoundEngine } from './audio/sound';
 import {
-  BACKDROP_LABELS,
   loadProfile,
   saveProfile,
-  type BackdropTheme,
   type PlayerCountMode,
   type SavedProfile,
 } from './ui/storage';
 
 const stageEl = document.getElementById('stage')!;
-const scorePillEl = document.getElementById('scorePill')!;
+const scoreBarEl = document.getElementById('scoreBar')!;
 const playerStatusRowEl = document.getElementById('playerStatusRow')!;
 const seedBadgeEl = document.getElementById('seedBadge')!;
 const gamepadBadgeEl = document.getElementById('gamepadBadge')!;
@@ -30,7 +29,6 @@ const matchOverSummaryEl = document.getElementById('matchOverSummary')!;
 const matchOverScoresEl = document.getElementById('matchOverScores')!;
 
 const playersSetupListEl = document.getElementById('playersSetupList')!;
-const backdropSelect = document.getElementById('backdropSelect') as HTMLSelectElement;
 const winScoreSelect = document.getElementById('winScoreSelect') as HTMLSelectElement;
 const chkDestructible = document.getElementById('chkDestructible') as HTMLInputElement;
 const chkPortals = document.getElementById('chkPortals') as HTMLInputElement;
@@ -39,7 +37,6 @@ const chkPowerups = document.getElementById('chkPowerups') as HTMLInputElement;
 
 const btnMute = document.getElementById('btnMute') as HTMLButtonElement;
 const soundWaves = document.getElementById('soundWaves')!;
-const btnBackdropHud = document.getElementById('btnBackdropHud') as HTMLButtonElement;
 const btnPause = document.getElementById('btnPause') as HTMLButtonElement;
 const btnResumeMatch = document.getElementById('btnResumeMatch') as HTMLButtonElement;
 const btnStartMatch = document.getElementById('btnStartMatch') as HTMLButtonElement;
@@ -50,6 +47,8 @@ const btnOpenGarageHud = document.getElementById('btnOpenGarageHud') as HTMLButt
 const btnOpenKeyTester = document.getElementById('btnOpenKeyTester') as HTMLButtonElement;
 
 const garageDialog = document.getElementById('garageDialog') as HTMLDialogElement;
+const garage3dStageEl = document.getElementById('garage3dStage')!;
+const btnGarageRecoil = document.getElementById('btnGarageRecoil') as HTMLButtonElement;
 const garageControlsEl = document.getElementById('garageControls')!;
 const garagePlayerTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('#garagePlayerTabs [data-slot]'));
 
@@ -81,7 +80,9 @@ const profile: SavedProfile = loadProfile();
 const sound = new SoundEngine();
 sound.setMuted(profile.muted);
 
-const renderer = new ToyDioramaRenderer(stageEl, profile.backdrop);
+const renderer = new ToyDioramaRenderer(stageEl);
+const garagePreview = new GarageTankPreview(garage3dStageEl);
+
 const input = new InputManager(renderer.renderer.domElement, () => {
   refreshGamepadBadge();
   renderPlayersSetup();
@@ -161,8 +162,6 @@ function syncFormFromProfile(): void {
   playerCountButtons.forEach((btn) => {
     btn.setAttribute('aria-selected', String(Number(btn.dataset.players) === profile.playerCount));
   });
-  backdropSelect.value = profile.backdrop;
-  btnBackdropHud.textContent = `Фон: ${BACKDROP_LABELS[profile.backdrop].split(' ')[0]}`;
   winScoreSelect.value = String(profile.settings.winScore);
   chkDestructible.checked = profile.settings.enableDestructible;
   chkPortals.checked = profile.settings.enablePortals;
@@ -203,12 +202,12 @@ function renderPlayersSetup(): void {
     const label = document.createElement('span');
     label.className = 'player-label';
     const dot = document.createElement('span');
-    dot.className = 'score-dot';
+    dot.className = 'color-dot';
     dot.style.background = profile.skins[i]!.bodyHex;
     label.append(dot, document.createTextNode(`Игрок ${i + 1}`));
 
     const select = document.createElement('select');
-    select.className = 'toy-select';
+    select.className = 'ui-select';
     select.setAttribute('aria-label', `Управление игрока ${i + 1}`);
     for (const opt of controlOptions) {
       const o = document.createElement('option');
@@ -227,12 +226,13 @@ function renderPlayersSetup(): void {
   }
 }
 
-function renderGarage(): void {
+function renderGarage(celebrate = false): void {
   garagePlayerTabs.forEach((btn) => {
     btn.setAttribute('aria-selected', String(Number(btn.dataset.slot) === garageActiveSlot));
   });
 
   const skin = profile.skins[garageActiveSlot]!;
+  garagePreview.setSkin(skin, celebrate);
   garageControlsEl.innerHTML = '';
 
   const buildGroup = (
@@ -244,7 +244,7 @@ function renderGarage(): void {
     h.className = 'garage-section-title';
     h.textContent = title;
     const row = document.createElement('div');
-    row.className = 'swatch-row';
+    row.className = 'swatch-grid';
 
     for (const item of items) {
       const btn = document.createElement('button');
@@ -253,7 +253,7 @@ function renderGarage(): void {
       btn.setAttribute('aria-pressed', String(item.active));
       if (item.dotHex) {
         const dot = document.createElement('span');
-        dot.className = 'score-dot';
+        dot.className = 'color-dot';
         dot.style.background = item.dotHex;
         btn.appendChild(dot);
       }
@@ -266,7 +266,7 @@ function renderGarage(): void {
   };
 
   buildGroup(
-    'Цвет пластика',
+    'Окраска корпуса',
     COLOR_PRESETS.map((c) => ({
       label: c.label,
       dotHex: c.bodyHex,
@@ -275,14 +275,14 @@ function renderGarage(): void {
         profile.skins[garageActiveSlot] = makeSkin(c.id, skin.turretStyle, skin.decal);
         applyLiveSkin(garageActiveSlot);
         saveProfile(profile);
-        renderGarage();
+        renderGarage(true);
         renderPlayersSetup();
       },
     })),
   );
 
   buildGroup(
-    'Форма башни',
+    'Конструкция башни',
     TURRET_STYLES.map((t) => ({
       label: t.label,
       active: skin.turretStyle === t.id,
@@ -290,13 +290,13 @@ function renderGarage(): void {
         profile.skins[garageActiveSlot] = { ...skin, turretStyle: t.id };
         applyLiveSkin(garageActiveSlot);
         saveProfile(profile);
-        renderGarage();
+        renderGarage(true);
       },
     })),
   );
 
   buildGroup(
-    'Декаль на корпусе',
+    'Эмблема на броне',
     DECAL_STYLES.map((d) => ({
       label: d.label,
       active: skin.decal === d.id,
@@ -304,7 +304,7 @@ function renderGarage(): void {
         profile.skins[garageActiveSlot] = { ...skin, decal: d.id };
         applyLiveSkin(garageActiveSlot);
         saveProfile(profile);
-        renderGarage();
+        renderGarage(true);
       },
     })),
   );
@@ -319,7 +319,7 @@ function applyLiveSkin(slot: number): void {
 
 const CLUSTERS = [
   {
-    title: 'Игрок 1 (WASD + Q)',
+    title: 'Игрок 1 · WASD + Q',
     keys: [
       { code: 'KeyW', label: 'W' },
       { code: 'KeyA', label: 'A' },
@@ -329,7 +329,7 @@ const CLUSTERS = [
     ],
   },
   {
-    title: 'Игрок 2 (Стрелки + Enter)',
+    title: 'Игрок 2 · Стрелки + Enter',
     keys: [
       { code: 'ArrowUp', label: '↑' },
       { code: 'ArrowLeft', label: '←' },
@@ -339,7 +339,7 @@ const CLUSTERS = [
     ],
   },
   {
-    title: 'Игрок 3 (IJKL + U)',
+    title: 'Игрок 3 · IJKL + U',
     keys: [
       { code: 'KeyI', label: 'I' },
       { code: 'KeyJ', label: 'J' },
@@ -349,7 +349,7 @@ const CLUSTERS = [
     ],
   },
   {
-    title: 'Игрок 4 (TFGH + R / Numpad)',
+    title: 'Игрок 4 · TFGH + R',
     keys: [
       { code: 'KeyT', label: 'T' },
       { code: 'KeyF', label: 'F' },
@@ -409,32 +409,32 @@ function updateMuteButton(): void {
 }
 
 function updateHudDom(): void {
-  scorePillEl.innerHTML = '';
+  scoreBarEl.innerHTML = '';
   sim.state.tanks.forEach((t, idx) => {
     if (idx > 0) {
       const sep = document.createElement('span');
       sep.className = 'score-sep';
-      sep.textContent = ':';
-      scorePillEl.appendChild(sep);
+      scoreBarEl.appendChild(sep);
     }
     const entry = document.createElement('span');
     entry.className = 'score-entry';
     const dot = document.createElement('span');
-    dot.className = 'score-dot';
+    dot.className = 'color-dot';
     dot.style.background = t.skin.bodyHex;
     entry.append(dot, document.createTextNode(String(t.score)));
-    scorePillEl.appendChild(entry);
+    scoreBarEl.appendChild(entry);
   });
 
   playerStatusRowEl.innerHTML = '';
   for (const t of sim.state.tanks) {
-    const chip = document.createElement('div');
-    chip.className = t.alive ? 'status-chip' : 'status-chip status-chip--dead';
-    const dot = document.createElement('span');
-    dot.className = 'score-dot';
-    dot.style.background = t.skin.bodyHex;
+    const card = document.createElement('div');
+    card.className = t.alive ? 'status-card' : 'status-card status-card--dead';
+    card.style.borderLeftColor = t.skin.bodyHex;
+
     const name = document.createElement('span');
+    name.className = 'status-name';
     name.textContent = t.name;
+
     const wep = document.createElement('span');
     wep.className = t.weapon === 'normal' ? 'status-weapon' : 'status-weapon status-weapon--special';
     wep.textContent =
@@ -442,14 +442,29 @@ function updateHudDom(): void {
         ? WEAPON_LABELS.normal
         : `${WEAPON_LABELS[t.weapon]}${t.weaponAmmo > 1 ? ` ×${t.weaponAmmo}` : ''}`;
 
-    chip.append(dot, name, wep);
+    card.append(name, wep);
+
     if (t.shieldActive) {
       const sh = document.createElement('span');
-      sh.className = 'status-shield';
+      sh.className = 'status-badge-shield';
       sh.textContent = 'Щит';
-      chip.appendChild(sh);
+      card.appendChild(sh);
     }
-    playerStatusRowEl.appendChild(chip);
+
+    if (t.boostTimer > 0) {
+      const nb = document.createElement('span');
+      nb.className = 'status-badge-nitro';
+      nb.textContent = `Нитро ${t.boostTimer.toFixed(1)}с`;
+      card.appendChild(nb);
+
+      const bar = document.createElement('span');
+      bar.className = 'status-nitro-bar';
+      const frac = Math.max(0, Math.min(1, t.boostTimer / NITRO_DURATION));
+      bar.style.transform = `scaleX(${frac.toFixed(3)})`;
+      card.appendChild(bar);
+    }
+
+    playerStatusRowEl.appendChild(card);
   }
 
   seedBadgeEl.textContent = `Раунд ${sim.state.roundNumber} · #${sim.state.seed}`;
@@ -473,11 +488,9 @@ function updateHudDom(): void {
     matchOverScoresEl.innerHTML = '';
     for (const t of sim.state.tanks) {
       const chip = document.createElement('div');
-      chip.className = 'status-chip';
-      const dot = document.createElement('span');
-      dot.className = 'score-dot';
-      dot.style.background = t.skin.bodyHex;
-      chip.append(dot, document.createTextNode(`${t.name}: ${t.score}`));
+      chip.className = 'status-card';
+      chip.style.borderLeftColor = t.skin.bodyHex;
+      chip.textContent = `${t.name}: ${t.score}`;
       matchOverScoresEl.appendChild(chip);
     }
     matchOverOverlayEl.hidden = false;
@@ -495,24 +508,6 @@ playerCountButtons.forEach((btn) => {
       initSimulation(true);
     }
   });
-});
-
-backdropSelect.addEventListener('change', () => {
-  profile.backdrop = backdropSelect.value as BackdropTheme;
-  renderer.setBackdropTheme(profile.backdrop);
-  btnBackdropHud.textContent = `Фон: ${BACKDROP_LABELS[profile.backdrop].split(' ')[0]}`;
-  saveProfile(profile);
-});
-
-btnBackdropHud.addEventListener('click', () => {
-  const order: BackdropTheme[] = ['courtyard', 'studio', 'evening'];
-  const next = order[(order.indexOf(profile.backdrop) + 1) % order.length]!;
-  profile.backdrop = next;
-  backdropSelect.value = next;
-  renderer.setBackdropTheme(next);
-  btnBackdropHud.textContent = `Фон: ${BACKDROP_LABELS[next].split(' ')[0]}`;
-  saveProfile(profile);
-  (document.activeElement as HTMLElement | null)?.blur();
 });
 
 winScoreSelect.addEventListener('change', () => {
@@ -555,16 +550,26 @@ btnMute.addEventListener('click', () => {
 });
 
 const openGarage = () => {
-  renderGarage();
+  renderGarage(false);
   garageDialog.showModal();
+  requestAnimationFrame(() => garagePreview.start());
 };
 btnOpenGarage.addEventListener('click', openGarage);
 btnOpenGarageHud.addEventListener('click', openGarage);
 
+garageDialog.addEventListener('close', () => {
+  garagePreview.stop();
+});
+
+btnGarageRecoil.addEventListener('click', () => {
+  sound.unlock();
+  garagePreview.triggerRecoilPreview();
+});
+
 garagePlayerTabs.forEach((btn) => {
   btn.addEventListener('click', () => {
     garageActiveSlot = Number(btn.dataset.slot);
-    renderGarage();
+    renderGarage(true);
   });
 });
 
@@ -584,9 +589,12 @@ window.addEventListener('keyup', () => {
   if (keyTesterDialog.open) renderKeyTester();
 });
 
-window.addEventListener('resize', () => renderer.resize());
+window.addEventListener('resize', () => {
+  renderer.resize();
+  if (garageDialog.open) garagePreview.resize();
+});
 
-// Start with a clean sunlit showcase diorama behind the 2-4P lobby
+// Initialize pure white studio showcase arena behind the lobby
 syncFormFromProfile();
 refreshGamepadBadge();
 initSimulation(true);
@@ -599,7 +607,6 @@ function frame(now: number): void {
   const frameDt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
 
-  // In live gameplay (not lobby/paused/modal), step deterministic 2D physics for all 2-4 human players
   const shouldSimulate = !inLobby && !paused && !garageDialog.open && !keyTesterDialog.open;
   if (shouldSimulate) {
     accumulator += frameDt;
@@ -620,8 +627,8 @@ function frame(now: number): void {
       accumulator -= FIXED_DT;
     }
   } else {
-    // Advance ambient clock for swirling portals & floating crates while in lobby/showcase
     sim.state.time += frameDt;
+    for (const n of sim.state.nitros) n.bobPhase += frameDt * 3.8;
   }
 
   const laserPreviews = sim.state.tanks

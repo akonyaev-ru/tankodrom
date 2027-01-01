@@ -1,20 +1,12 @@
 import { makeSkin } from '../sim/skins';
 import type { ControlScheme, MatchSettings, TankSkin } from '../sim/types';
 
-const STORAGE_KEY = 'tankodrom_profile_v4';
+const STORAGE_KEY = 'tankodrom_profile_v5';
 
 export type PlayerCountMode = 2 | 3 | 4;
-export type BackdropTheme = 'courtyard' | 'studio' | 'evening';
-
-export const BACKDROP_LABELS: Record<BackdropTheme, string> = {
-  courtyard: 'Солнечный полигон',
-  studio: 'Светлая студия',
-  evening: 'Вечерний полигон',
-};
 
 export interface SavedProfile {
   playerCount: PlayerCountMode;
-  backdrop: BackdropTheme;
   controls: [ControlScheme, ControlScheme, ControlScheme, ControlScheme];
   skins: [TankSkin, TankSkin, TankSkin, TankSkin];
   settings: MatchSettings;
@@ -24,7 +16,6 @@ export interface SavedProfile {
 export function createDefaultProfile(): SavedProfile {
   return {
     playerCount: 2,
-    backdrop: 'courtyard',
     controls: ['wasd', 'arrows', 'ijkl', 'tfgh'],
     skins: [
       makeSkin('cobalt', 'classic', 'star'),
@@ -53,8 +44,6 @@ export function loadProfile(): SavedProfile {
     const parsed = JSON.parse(raw) as Partial<SavedProfile>;
     return {
       playerCount: parsed.playerCount === 3 || parsed.playerCount === 4 ? parsed.playerCount : 2,
-      backdrop:
-        parsed.backdrop === 'studio' || parsed.backdrop === 'evening' ? parsed.backdrop : 'courtyard',
       controls:
         Array.isArray(parsed.controls) && parsed.controls.length === 4
           ? [parsed.controls[0]!, parsed.controls[1]!, parsed.controls[2]!, parsed.controls[3]!]

@@ -5,7 +5,6 @@ import {
   type Maze,
   type WallEdge,
   type Portal,
-  type BoostPad,
   type MatchSettings,
 } from './types';
 import { SeededRNG } from './prng';
@@ -210,7 +209,6 @@ export function generateMaze(
     hWalls,
     vWalls,
     portals: [],
-    boostPads: [],
     version: 1,
     seed,
   };
@@ -300,34 +298,6 @@ export function generateMaze(
       ];
       maze.portals = portals;
     }
-  }
-
-  // 6. Place 1-2 yellow chevron boost pads on open corridor cells
-  if (settings.enableBoostPads) {
-    const padCount = cols * rows >= 40 ? 2 : 1;
-    const boostPads: BoostPad[] = [];
-    const freeForBoost = allCells.filter((cell) => !usedCells.has(cell.r * cols + cell.c));
-    rng.shuffle(freeForBoost);
-
-    for (const cand of freeForBoost) {
-      if (boostPads.length >= padCount) break;
-      const open = getOpenNeighbors(maze, cand.c, cand.r, false);
-      if (open.length < 2) continue;
-      // Pick a direction aligned with an open passage
-      const dir = rng.pick(open);
-      usedCells.add(cand.r * cols + cand.c);
-      const center = cellCenter(cand.c, cand.r);
-      boostPads.push({
-        id: boostPads.length,
-        col: cand.c,
-        row: cand.r,
-        x: center.x,
-        y: center.y,
-        dirX: dir.dirX,
-        dirY: dir.dirY,
-      });
-    }
-    maze.boostPads = boostPads;
   }
 
   return { maze, spawns };

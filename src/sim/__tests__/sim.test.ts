@@ -36,7 +36,6 @@ describe('Maze generator invariants for 2–4 players (1,000 seeds)', () => {
       expect(isMazeConnected(maze, false)).toBe(true);
       expect(spawns).toHaveLength(4);
       expect(maze.portals).toHaveLength(2);
-      expect(maze.boostPads.length).toBeGreaterThanOrEqual(1);
 
       const spawnKeys = new Set(spawns.map((s) => `${s.col},${s.row}`));
       expect(spawnKeys.size).toBe(4);
@@ -231,5 +230,25 @@ describe('Weapons matrix, destructible walls, shields, and 4P physics', () => {
     expect(p1.alive).toBe(true);
     expect(sim.state.projectiles.length).toBe(1);
     expect(sim.state.projectiles[0]!.bounces).toBe(1);
+  });
+
+  it('collectible 3D Nitro canister grants 4.0s turbo speed boost without replacing active weapon', () => {
+    const sim = new Simulation(makePlayers(2), DEFAULT_SETTINGS, 606);
+    sim.state.roundPhase = 'playing';
+    expect(sim.state.nitros.length).toBeGreaterThanOrEqual(1);
+
+    const p1 = sim.state.tanks[0]!;
+    p1.weapon = 'laser';
+    p1.weaponAmmo = 1;
+
+    const nitro = sim.state.nitros[0]!;
+    p1.x = nitro.x;
+    p1.y = nitro.y;
+
+    sim.step(new Map([[p1.id, { throttle: 0, steer: 0, aimAngle: null, fire: false, fireJustPressed: false }]]));
+    expect(sim.state.nitros.length).toBe(0);
+    expect(p1.boostTimer).toBeGreaterThan(3.9);
+    expect(p1.weapon).toBe('laser');
+    expect(p1.weaponAmmo).toBe(1);
   });
 });

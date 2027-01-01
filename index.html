@@ -6,181 +6,201 @@
     <title>Танкодром — Танчики в лабиринте на 2–4 игроков</title>
     <meta
       name="description"
-      content="Настольные 2.5D танчики в лабиринте на 2–4 игроков за одним ПК с честными рикошетами, 3D-кирпичными стенами, порталами, арсеналом, скинами и геймпадами."
+      content="Настольные 2.5D танчики в лабиринте на 2–4 игроков за одним ПК с честными рикошетами, 3D-кирпичными стенами, порталами, баллонами Нитро, 3D-гаражом скинов и геймпадами."
     />
   </head>
   <body>
     <main id="app" class="app-root">
-      <!-- Live 2.5D WebGL Diorama Stage -->
+      <!-- Pure White Studio 2.5D WebGL Arena -->
       <div id="stage" class="stage" aria-label="Игровая арена Танкодром"></div>
 
-      <!-- Minimal Top-Center Plastic Score Pill -->
+      <!-- Minimal Light Studio Top Bar -->
       <header class="hud-top">
-        <div id="scorePill" class="score-pill" aria-live="polite" aria-atomic="true"></div>
-        <div class="hud-actions" role="toolbar" aria-label="Управление игрой">
-          <button type="button" id="btnMute" class="toy-icon-btn" aria-label="Звук" aria-pressed="false">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <div id="scoreBar" class="score-bar" aria-live="polite" aria-atomic="true"></div>
+        <div class="hud-toolbar" role="toolbar" aria-label="Управление игрой">
+          <button type="button" id="btnMute" class="ui-icon-btn" aria-label="Звук" aria-pressed="false">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <path id="soundWaves" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"></path>
             </svg>
           </button>
-          <button type="button" id="btnBackdropHud" class="toy-chip-btn">Фон</button>
-          <button type="button" id="btnOpenGarageHud" class="toy-chip-btn">Гараж</button>
-          <button type="button" id="btnPause" class="toy-chip-btn">Меню</button>
+          <button type="button" id="btnOpenGarageHud" class="ui-toolbar-btn">Гараж</button>
+          <button type="button" id="btnPause" class="ui-toolbar-btn">Меню</button>
         </div>
       </header>
 
       <!-- Round / Countdown Banner -->
       <div id="centerBanner" class="center-banner" aria-live="polite" hidden></div>
 
-      <!-- Bottom Slim Status Strip -->
+      <!-- Bottom Minimal Player Status Strip -->
       <footer class="hud-bottom">
         <div id="playerStatusRow" class="player-status-row"></div>
         <div class="hud-meta">
-          <span id="seedBadge" class="meta-pill tabular-nums">Раунд 1</span>
-          <span id="gamepadBadge" class="meta-pill" hidden>Геймпад подключён</span>
+          <span id="seedBadge" class="meta-tag tabular-nums">Раунд 1</span>
+          <span id="gamepadBadge" class="meta-tag" hidden>Геймпад</span>
         </div>
       </footer>
 
-      <!-- Start / Pause Lobby Card (Pure 2-4 Players) -->
-      <section id="lobbyOverlay" class="lobby-overlay" aria-labelledby="lobbyTitle">
-        <div class="lobby-card">
-          <div class="lobby-head">
+      <!-- Start / Pause Studio Menu -->
+      <section id="lobbyOverlay" class="overlay" aria-labelledby="lobbyTitle">
+        <div class="sheet">
+          <div class="sheet-header">
             <div>
-              <h1 id="lobbyTitle" class="lobby-title">Танкодром</h1>
-              <p class="lobby-sub">Танчики в лабиринте на 2–4 игроков за одним ПК и на геймпадах</p>
+              <h1 id="lobbyTitle" class="sheet-title">Танкодром</h1>
+              <p class="sheet-sub">Локальные бои в лабиринте на 2–4 игроков за одним экраном</p>
             </div>
-            <button type="button" id="btnResumeMatch" class="toy-btn toy-btn--ghost" hidden>
+            <button type="button" id="btnResumeMatch" class="ui-btn ui-btn--ghost" hidden>
               Продолжить
             </button>
           </div>
 
-          <!-- Player Count Tabs (2P / 3P / 4P) -->
-          <div class="segment-group" role="tablist" aria-label="Количество игроков">
-            <button type="button" role="tab" class="segment-btn" data-players="2" aria-selected="true">2 игрока</button>
-            <button type="button" role="tab" class="segment-btn" data-players="3" aria-selected="false">3 игрока</button>
-            <button type="button" role="tab" class="segment-btn" data-players="4" aria-selected="false">4 игрока</button>
+          <div class="segmented" role="tablist" aria-label="Количество игроков">
+            <button type="button" role="tab" class="segmented-btn" data-players="2" aria-selected="true">2 игрока</button>
+            <button type="button" role="tab" class="segmented-btn" data-players="3" aria-selected="false">3 игрока</button>
+            <button type="button" role="tab" class="segmented-btn" data-players="4" aria-selected="false">4 игрока</button>
           </div>
 
-          <!-- Dynamic Mode Controls -->
-          <div class="lobby-grid">
-            <div class="lobby-panel">
-              <h2 class="panel-title">Игроки и управление</h2>
+          <div class="sheet-grid">
+            <div class="panel">
+              <h2 class="panel-heading">Управление</h2>
               <div id="playersSetupList" class="players-setup"></div>
             </div>
 
-            <div class="lobby-panel">
-              <h2 class="panel-title">Настройки арены</h2>
+            <div class="panel">
+              <h2 class="panel-heading">Параметры матча</h2>
               <div class="field-row">
-                <label for="backdropSelect" class="field-label">Окружение</label>
-                <select id="backdropSelect" class="toy-select">
-                  <option value="courtyard">Солнечный полигон</option>
-                  <option value="studio">Светлая студия</option>
-                  <option value="evening">Вечерний полигон</option>
-                </select>
-              </div>
-              <div class="field-row">
-                <label for="winScoreSelect" class="field-label">Матч до побед</label>
-                <select id="winScoreSelect" class="toy-select">
+                <label for="winScoreSelect" class="field-label">Побед в матче</label>
+                <select id="winScoreSelect" class="ui-select">
                   <option value="3">До 3 побед</option>
                   <option value="5">До 5 побед</option>
                   <option value="7">До 7 побед</option>
-                  <option value="0">Бесконечный бой</option>
+                  <option value="0">Без лимита</option>
                 </select>
               </div>
-              <div class="toggles-grid">
-                <label class="toy-toggle">
+              <div class="checks-list">
+                <label class="ui-check">
                   <input type="checkbox" id="chkDestructible" checked />
-                  <span>Хрупкие кирпичи</span>
+                  <span>Разрушаемые кирпичи</span>
                 </label>
-                <label class="toy-toggle">
+                <label class="ui-check">
                   <input type="checkbox" id="chkPortals" checked />
                   <span>Парные порталы</span>
                 </label>
-                <label class="toy-toggle">
+                <label class="ui-check">
                   <input type="checkbox" id="chkBoosts" checked />
-                  <span>Ускорители</span>
+                  <span>Баллоны «Нитро» (форсаж)</span>
                 </label>
-                <label class="toy-toggle">
+                <label class="ui-check">
                   <input type="checkbox" id="chkPowerups" checked />
                   <span>Ящики с оружием</span>
                 </label>
               </div>
-              <p class="controls-hint">
-                Совет: для 3–4 игроков удобнее комбинировать клавиатуру, мышь и геймпады. Повторный выстрел подрывает бомбу в полёте.
+              <p class="panel-hint">
+                Подбирай синие 3D-баллоны «Нитро» для 4 сек ускорения. Повторный выстрел подрывает бомбу в полёте.
               </p>
             </div>
           </div>
 
-          <div class="lobby-footer">
-            <div class="lobby-secondary-actions">
-              <button type="button" id="btnOpenGarage" class="toy-btn toy-btn--secondary">Гараж скинов</button>
-              <button type="button" id="btnOpenKeyTester" class="toy-btn toy-btn--secondary">Проверка клавиш</button>
+          <div class="sheet-footer">
+            <div class="sheet-secondary">
+              <button type="button" id="btnOpenGarage" class="ui-btn ui-btn--secondary">3D-гараж</button>
+              <button type="button" id="btnOpenKeyTester" class="ui-btn ui-btn--secondary">Проверка клавиш</button>
             </div>
-            <button type="button" id="btnStartMatch" class="toy-btn toy-btn--primary">В бой!</button>
+            <button type="button" id="btnStartMatch" class="ui-btn ui-btn--primary">Начать матч</button>
           </div>
         </div>
       </section>
 
-      <!-- Match Over Modal Overlay -->
-      <section id="matchOverOverlay" class="lobby-overlay" aria-labelledby="matchOverTitle" hidden>
-        <div class="lobby-card lobby-card--compact">
-          <h1 id="matchOverTitle" class="lobby-title">Победа!</h1>
-          <p id="matchOverSummary" class="lobby-sub"></p>
+      <!-- Match Over Modal -->
+      <section id="matchOverOverlay" class="overlay" aria-labelledby="matchOverTitle" hidden>
+        <div class="sheet sheet--compact">
+          <div class="sheet-header">
+            <div>
+              <h1 id="matchOverTitle" class="sheet-title">Победа!</h1>
+              <p id="matchOverSummary" class="sheet-sub"></p>
+            </div>
+          </div>
           <div id="matchOverScores" class="final-scores"></div>
-          <div class="lobby-footer">
-            <button type="button" id="btnBackToLobby" class="toy-btn toy-btn--secondary">В меню</button>
-            <button type="button" id="btnRematch" class="toy-btn toy-btn--primary">Реванш</button>
+          <div class="sheet-footer">
+            <button type="button" id="btnBackToLobby" class="ui-btn ui-btn--secondary">В меню</button>
+            <button type="button" id="btnRematch" class="ui-btn ui-btn--primary">Реванш</button>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- Native Modal Dialog: Skins Garage (4 Players) -->
-    <dialog id="garageDialog" class="toy-dialog" closedby="any" aria-labelledby="garageTitle">
+    <!-- Native Modal Dialog: Interactive 3D Garage (4 Players) -->
+    <dialog id="garageDialog" class="ui-dialog ui-dialog--garage" closedby="any" aria-labelledby="garageTitle">
       <div class="dialog-header">
-        <h1 id="garageTitle" class="dialog-title">Гараж скинов</h1>
+        <div>
+          <h1 id="garageTitle" class="dialog-title">3D-гараж</h1>
+          <p class="dialog-sub">Настрой внешний вид танков для каждого игрока</p>
+        </div>
         <form method="dialog">
-          <button type="submit" class="toy-icon-btn" aria-label="Закрыть гараж">✕</button>
+          <button type="submit" class="ui-icon-btn" aria-label="Закрыть гараж">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+          </button>
         </form>
       </div>
+
       <div class="dialog-body">
-        <div class="segment-group segment-group--4" id="garagePlayerTabs" role="tablist" aria-label="Выбор игрока">
-          <button type="button" role="tab" class="segment-btn" data-slot="0" aria-selected="true">Игрок 1</button>
-          <button type="button" role="tab" class="segment-btn" data-slot="1" aria-selected="false">Игрок 2</button>
-          <button type="button" role="tab" class="segment-btn" data-slot="2" aria-selected="false">Игрок 3</button>
-          <button type="button" role="tab" class="segment-btn" data-slot="3" aria-selected="false">Игрок 4</button>
+        <div class="segmented segmented--4" id="garagePlayerTabs" role="tablist" aria-label="Выбор игрока">
+          <button type="button" role="tab" class="segmented-btn" data-slot="0" aria-selected="true">Игрок 1</button>
+          <button type="button" role="tab" class="segmented-btn" data-slot="1" aria-selected="false">Игрок 2</button>
+          <button type="button" role="tab" class="segmented-btn" data-slot="2" aria-selected="false">Игрок 3</button>
+          <button type="button" role="tab" class="segmented-btn" data-slot="3" aria-selected="false">Игрок 4</button>
         </div>
-        <div id="garageControls" class="garage-controls"></div>
+
+        <div class="garage-layout">
+          <div class="garage-viewport-wrap">
+            <div id="garage3dStage" class="garage-3d-stage" aria-label="Интерактивная 3D-модель танка"></div>
+            <div class="garage-viewport-bar">
+              <span class="viewport-hint">Покрути мышью · 360°</span>
+              <button type="button" id="btnGarageRecoil" class="ui-mini-btn">Тест отдачи</button>
+            </div>
+          </div>
+
+          <div id="garageControls" class="garage-controls"></div>
+        </div>
       </div>
+
       <div class="dialog-footer">
         <form method="dialog">
-          <button type="submit" class="toy-btn toy-btn--primary" autofocus>Готово</button>
+          <button type="submit" class="ui-btn ui-btn--primary" autofocus>Готово</button>
         </form>
       </div>
     </dialog>
 
     <!-- Native Modal Dialog: Keyboard Anti-Ghosting & Gamepad Tester (4 Players) -->
-    <dialog id="keyTesterDialog" class="toy-dialog" closedby="any" aria-labelledby="keyTesterTitle">
+    <dialog id="keyTesterDialog" class="ui-dialog" closedby="any" aria-labelledby="keyTesterTitle">
       <div class="dialog-header">
-        <h1 id="keyTesterTitle" class="dialog-title">Проверка клавиатуры и геймпадов</h1>
+        <div>
+          <h1 id="keyTesterTitle" class="dialog-title">Проверка клавиш и геймпадов</h1>
+          <p class="dialog-sub">Убедись, что клавиатура принимает одновременные нажатия</p>
+        </div>
         <form method="dialog">
-          <button type="submit" class="toy-icon-btn" aria-label="Закрыть проверку">✕</button>
+          <button type="submit" class="ui-icon-btn" aria-label="Закрыть проверку">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+          </button>
         </form>
       </div>
       <div class="dialog-body">
         <p class="dialog-note">
-          Зажми одновременно клавиши 2–4 игроков, чтобы проверить, не «съедает» ли клавиатура нажатия (ограничение 2KRO/3KRO). Раскладка RU/EN значения не имеет.
+          Зажми одновременно клавиши 2–4 игроков — раскладка RU/EN значения не имеет.
         </p>
-        <div id="keyClusterGrid" class="key-cluster-grid key-cluster-grid--4"></div>
-        <div id="liveKeysReadout" class="live-keys-box" aria-live="polite">
+        <div id="keyClusterGrid" class="key-cluster-grid"></div>
+        <div id="liveKeysReadout" class="readout-box" aria-live="polite">
           Нажато клавиш: <strong>0</strong>
         </div>
-        <div id="gamepadStatusBox" class="gamepad-status-box"></div>
+        <div id="gamepadStatusBox" class="readout-box readout-box--muted"></div>
       </div>
       <div class="dialog-footer">
         <form method="dialog">
-          <button type="submit" class="toy-btn toy-btn--primary" autofocus>Понятно</button>
+          <button type="submit" class="ui-btn ui-btn--primary" autofocus>Понятно</button>
         </form>
       </div>
     </dialog>
