@@ -81,7 +81,13 @@ const sound = new SoundEngine();
 sound.setMuted(profile.muted);
 
 const renderer = new ToyDioramaRenderer(stageEl);
-const garagePreview = new GarageTankPreview(garage3dStageEl);
+let garagePreview: GarageTankPreview | null = null;
+function ensureGaragePreview(): GarageTankPreview {
+  if (!garagePreview) {
+    garagePreview = new GarageTankPreview(garage3dStageEl);
+  }
+  return garagePreview;
+}
 
 const input = new InputManager(renderer.renderer.domElement, () => {
   refreshGamepadBadge();
@@ -232,7 +238,9 @@ function renderGarage(celebrate = false): void {
   });
 
   const skin = profile.skins[garageActiveSlot]!;
-  garagePreview.setSkin(skin, celebrate);
+  if (garageDialog.open || garagePreview) {
+    ensureGaragePreview().setSkin(skin, celebrate);
+  }
   garageControlsEl.innerHTML = '';
 
   const buildGroup = (
@@ -408,7 +416,24 @@ function updateMuteButton(): void {
   soundWaves.setAttribute('opacity', muted ? '0.2' : '1');
 }
 
+let lastHudSignature = '';
+
 function updateHudDom(): void {
+  const sig = [
+    inLobby ? 1 : 0,
+    sim.state.roundNumber,
+    sim.state.seed,
+    sim.state.roundPhase,
+    sim.state.roundWinnerId ?? '',
+    sim.state.matchWinnerId ?? '',
+    ...sim.state.tanks.map(
+      (t) =>
+        `${t.id}:${t.score}:${t.alive ? 1 : 0}:${t.weapon}:${t.weaponAmmo}:${t.shieldActive ? 1 : 0}:${t.boostTimer > 0 ? t.boostTimer.toFixed(1) : 0}:${t.skin.bodyHex}`,
+    ),
+  ].join('|');
+  if (sig === lastHudSignature) return;
+  lastHudSignature = sig;
+
   scoreBarEl.innerHTML = '';
   sim.state.tanks.forEach((t, idx) => {
     if (idx > 0) {
@@ -550,20 +575,24 @@ btnMute.addEventListener('click', () => {
 });
 
 const openGarage = () => {
+  const preview = ensureGaragePreview();
   renderGarage(false);
   garageDialog.showModal();
-  requestAnimationFrame(() => garagePreview.start());
+  requestAnimationFrame(() => {
+    preview.setSkin(profile.skins[garageActiveSlot]!, false);
+    preview.start();
+  });
 };
 btnOpenGarage.addEventListener('click', openGarage);
 btnOpenGarageHud.addEventListener('click', openGarage);
 
 garageDialog.addEventListener('close', () => {
-  garagePreview.stop();
+  garagePreview?.stop();
 });
 
 btnGarageRecoil.addEventListener('click', () => {
   sound.unlock();
-  garagePreview.triggerRecoilPreview();
+  garagePreview?.triggerRecoilPreview();
 });
 
 garagePlayerTabs.forEach((btn) => {
@@ -591,7 +620,7 @@ window.addEventListener('keyup', () => {
 
 window.addEventListener('resize', () => {
   renderer.resize();
-  if (garageDialog.open) garagePreview.resize();
+  if (garageDialog.open) garagePreview?.resize();
 });
 
 // Initialize pure white studio showcase arena behind the lobby

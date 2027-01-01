@@ -685,12 +685,63 @@ export function createTankDecalTexture(decal: DecalStyle, accentHex: string): TH
   return configureTex(new THREE.CanvasTexture(c), true);
 }
 
+let cachedStoneGrain: HTMLCanvasElement | null = null;
+let cachedStoneRough: HTMLCanvasElement | null = null;
+
+function getSharedStoneGrainTiles(): { grain: HTMLCanvasElement; rough: HTMLCanvasElement } {
+  if (cachedStoneGrain && cachedStoneRough) {
+    return { grain: cachedStoneGrain, rough: cachedStoneRough };
+  }
+  const grainSize = 256;
+  const cGrain = document.createElement('canvas');
+  cGrain.width = grainSize;
+  cGrain.height = grainSize;
+  const gGrain = cGrain.getContext('2d')!;
+  const grainImg = gGrain.createImageData(grainSize, grainSize);
+
+  const cRoughTile = document.createElement('canvas');
+  cRoughTile.width = grainSize;
+  cRoughTile.height = grainSize;
+  const gRoughTile = cRoughTile.getContext('2d')!;
+  const rTileImg = gRoughTile.createImageData(grainSize, grainSize);
+
+  for (let y = 0; y < grainSize; y++) {
+    for (let x = 0; x < grainSize; x++) {
+      const idx = (y * grainSize + x) * 4;
+      const u = (x / grainSize) * Math.PI * 2;
+      const v = (y / grainSize) * Math.PI * 2;
+      const sx = Math.cos(u) * 2.1 + Math.sin(v) * 0.55;
+      const sy = Math.sin(u) * 2.1 + Math.cos(v) * 0.55;
+
+      const vein = fbm2D(sx * 2.2 + 12, sy * 2.2 + 7, 101, 4);
+      const micro = valueNoise2D(x * 0.25, y * 0.25, 211);
+      const speck = hash2(x >> 1, y >> 1, 307) < 0.016 ? -24 : 0;
+      const d = (vein - 0.5) * 18 + (micro - 0.5) * 10 + speck;
+
+      grainImg.data[idx] = clampByte(241 + d);
+      grainImg.data[idx + 1] = clampByte(235 + d);
+      grainImg.data[idx + 2] = clampByte(224 + d);
+      grainImg.data[idx + 3] = 255;
+
+      const rv = clampByte(152 + (0.5 - vein) * 58 + (micro - 0.5) * 22);
+      rTileImg.data[idx] = rv;
+      rTileImg.data[idx + 1] = rv;
+      rTileImg.data[idx + 2] = rv;
+      rTileImg.data[idx + 3] = 255;
+    }
+  }
+  gGrain.putImageData(grainImg, 0, 0);
+  gRoughTile.putImageData(rTileImg, 0, 0);
+  cachedStoneGrain = cGrain;
+  cachedStoneRough = cRoughTile;
+  return { grain: cGrain, rough: cRoughTile };
+}
+
 /**
  * High-resolution tactile honed travertine/limestone arena floor surface:
  * - Full PBR set (`texture` albedo + `bumpMap` + `roughnessMap`)
- * - Authentic multi-octave mineral grain inside every beveled stone paver
- * - Deep baked contact AO along outer rails & directly beneath active interior walls
- * - Persistent rubber tread impressions & dark blast scorch decals
+ * - Cached fBm mineral grain (instant round transitions)
+ * - Batched decal GPU upload with generateMipmaps=false (zero frame hitches during 4P driving!)
  */
 export class FloorDecalSurface {
   public readonly canvas: HTMLCanvasElement;
@@ -706,12 +757,14 @@ export class FloorDecalSurface {
   private readonly rows: number;
   private readonly cellSize: number;
   private readonly pxPerUnit: number;
+  private dirty = false;
+  private uploadCooldown = 0;
 
   constructor(cols: number, rows: number, cellSize: number) {
     this.cols = cols;
     this.rows = rows;
     this.cellSize = cellSize;
-    this.pxPerUnit = 1.75;
+    this.pxPerUnit = 1.35;
 
     const w = Math.round(cols * cellSize * this.pxPerUnit);
     const h = Math.round(rows * cellSize * this.pxPerUnit);
@@ -739,7 +792,14 @@ export class FloorDecalSurface {
 
     this.bakeStonePavers(this.baseStoneCanvas, cBump, cRough);
 
-    this.texture = configureTex(new THREE.CanvasTexture(this.canvas), true);
+    this.texture = new THREE.CanvasTexture(this.canvas);
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+    // Disable mipmaps on dynamically stamped floor texture so tread uploads don't stall GPU!
+    this.texture.generateMipmaps = false;
+    this.texture.minFilter = THREE.LinearFilter;
+    this.texture.magFilter = THREE.LinearFilter;
+    this.texture.needsUpdate = true;
+
     this.bumpMap = configureTex(new THREE.CanvasTexture(cBump), false);
     this.roughnessMap = configureTex(new THREE.CanvasTexture(cRough), false);
   }
@@ -755,48 +815,7 @@ export class FloorDecalSurface {
     const gBump = cBump.getContext('2d')!;
     const gRough = cRough.getContext('2d')!;
 
-    // 1. Generate a rich tileable honed limestone grain tile (256×256) and tile it smoothly
-    const grainSize = 256;
-    const cGrain = document.createElement('canvas');
-    cGrain.width = grainSize;
-    cGrain.height = grainSize;
-    const gGrain = cGrain.getContext('2d')!;
-    const grainImg = gGrain.createImageData(grainSize, grainSize);
-
-    const cRoughTile = document.createElement('canvas');
-    cRoughTile.width = grainSize;
-    cRoughTile.height = grainSize;
-    const gRoughTile = cRoughTile.getContext('2d')!;
-    const rTileImg = gRoughTile.createImageData(grainSize, grainSize);
-
-    for (let y = 0; y < grainSize; y++) {
-      for (let x = 0; x < grainSize; x++) {
-        const idx = (y * grainSize + x) * 4;
-        // Seamless periodic sampling via cosine warp so zero tiling seams exist
-        const u = (x / grainSize) * Math.PI * 2;
-        const v = (y / grainSize) * Math.PI * 2;
-        const sx = Math.cos(u) * 2.1 + Math.sin(v) * 0.55;
-        const sy = Math.sin(u) * 2.1 + Math.cos(v) * 0.55;
-
-        const vein = fbm2D(sx * 2.2 + 12, sy * 2.2 + 7, 101, 4);
-        const micro = valueNoise2D(x * 0.25, y * 0.25, 211);
-        const speck = hash2(x >> 1, y >> 1, 307) < 0.016 ? -24 : 0;
-        const d = (vein - 0.5) * 18 + (micro - 0.5) * 10 + speck;
-
-        grainImg.data[idx] = clampByte(241 + d);
-        grainImg.data[idx + 1] = clampByte(235 + d);
-        grainImg.data[idx + 2] = clampByte(224 + d);
-        grainImg.data[idx + 3] = 255;
-
-        const rv = clampByte(152 + (0.5 - vein) * 58 + (micro - 0.5) * 22);
-        rTileImg.data[idx] = rv;
-        rTileImg.data[idx + 1] = rv;
-        rTileImg.data[idx + 2] = rv;
-        rTileImg.data[idx + 3] = 255;
-      }
-    }
-    gGrain.putImageData(grainImg, 0, 0);
-    gRoughTile.putImageData(rTileImg, 0, 0);
+    const { grain: cGrain, rough: cRoughTile } = getSharedStoneGrainTiles();
 
     // Fill grout base
     gBase.fillStyle = '#C9BFA9';
@@ -952,6 +971,7 @@ export class FloorDecalSurface {
     // 4. Composite persistent rubber tread tracks & blast scorches on top
     g.drawImage(this.decalCanvas, 0, 0);
     this.texture.needsUpdate = true;
+    this.dirty = false;
   }
 
   public stampTread(x: number, y: number, angle: number): void {
@@ -964,11 +984,11 @@ export class FloorDecalSurface {
       ctx.translate(px, py);
       ctx.rotate(angle);
       ctx.fillStyle = col;
-      ctx.fillRect(-3.2, -25, 5.5, 8);
-      ctx.fillRect(-3.2, 17, 5.5, 8);
+      ctx.fillRect(-2.5, -19.5, 4.5, 6.2);
+      ctx.fillRect(-2.5, 13.3, 4.5, 6.2);
       ctx.restore();
     }
-    this.texture.needsUpdate = true;
+    this.dirty = true;
   }
 
   public stampScorch(x: number, y: number, radius: number): void {
@@ -985,7 +1005,19 @@ export class FloorDecalSurface {
       ctx.arc(px, py, r, 0, Math.PI * 2);
       ctx.fill();
     }
-    this.texture.needsUpdate = true;
+    this.dirty = true;
+  }
+
+  /** Throttled GPU upload so 4 moving tanks batch into at most ~12 texture uploads/sec instead of 60+. */
+  public flushIfDirty(dt: number): void {
+    if (this.uploadCooldown > 0) {
+      this.uploadCooldown -= dt;
+    }
+    if (this.dirty && this.uploadCooldown <= 0) {
+      this.texture.needsUpdate = true;
+      this.dirty = false;
+      this.uploadCooldown = 0.085;
+    }
   }
 
   public dispose(): void {
