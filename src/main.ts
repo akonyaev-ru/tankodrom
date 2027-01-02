@@ -198,10 +198,10 @@ function getControlOptions(): Array<{ value: ControlScheme; label: string }> {
   ];
   const pads = input.getConnectedGamepads();
   for (let i = 0; i < 4; i++) {
-    const found = pads.find((p) => p.index === i);
+    const found = pads[i];
     opts.push({
       value: `gamepad${i}` as ControlScheme,
-      label: found ? `Геймпад #${i + 1} ✓` : `Геймпад #${i + 1}`,
+      label: found ? `Геймпад #${i + 1} ✓ (${found.id.slice(0, 14)})` : `Геймпад #${i + 1}`,
     });
   }
   return opts;
@@ -425,11 +425,16 @@ function renderKeyTester(): void {
       ? `Одновременно нажато клавиш: <strong>${activeList.length}</strong> (${activeList.join(', ')})`
       : 'Нажато клавиш: <strong>0</strong> — попробуй зажать 6+ клавиш одновременно';
 
-  const pads = input.getConnectedGamepads();
+  const livePads = input.getGamepadLiveSummary();
   gamepadStatusBoxEl.textContent =
-    pads.length > 0
-      ? `Подключено геймпадов: ${pads.length} (${pads.map((p) => `#${p.index + 1} ${p.id.slice(0, 26)}`).join(', ')})`
-      : 'Геймпады не обнаружены — подключи контроллер и нажми любую кнопку на нём.';
+    livePads.length > 0
+      ? livePads
+          .map(
+            (p) =>
+              `Геймпад #${p.slot + 1} (${p.id.slice(0, 26)}) · стик (${p.ax}, ${p.ay}) · кнопки: ${p.activeButtons.length ? p.activeButtons.join(', ') : '—'}`,
+          )
+          .join(' | ')
+      : 'Геймпады не обнаружены — подключи по Bluetooth/USB и нажми любую кнопку на джойстике (браузер активирует его по первому нажатию).';
 }
 
 function refreshGamepadBadge(): void {
@@ -666,10 +671,25 @@ initSimulation(true);
 let lastTime = performance.now();
 let accumulator = 0;
 let hudTick = 0;
+let gamepadPollTick = 0;
+let lastGamepadCount = -1;
 
 function frame(now: number): void {
   const frameDt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
+
+  // Poll Gamepad API so already-paired controllers appear automatically as soon as any button is pressed
+  gamepadPollTick += frameDt;
+  if (gamepadPollTick >= 0.35) {
+    gamepadPollTick = 0;
+    const padCount = input.getConnectedGamepads().length;
+    if (padCount !== lastGamepadCount) {
+      lastGamepadCount = padCount;
+      refreshGamepadBadge();
+      if (inLobby) renderPlayersSetup();
+    }
+    if (keyTesterDialog.open) renderKeyTester();
+  }
 
   const shouldSimulate = !inLobby && !paused && !garageDialog.open && !keyTesterDialog.open;
   if (shouldSimulate) {

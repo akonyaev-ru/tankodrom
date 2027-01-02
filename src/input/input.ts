@@ -86,6 +86,44 @@ export class InputManager {
     return res;
   }
 
+  /** Returns the Nth connected gamepad (0-based), immune to sparse OS slots like [null, Gamepad(1)]. */
+  private getGamepadBySlot(slotIndex: number): Gamepad | null {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let count = 0;
+    for (const p of pads) {
+      if (p && p.connected) {
+        if (count === slotIndex) return p;
+        count++;
+      }
+    }
+    return null;
+  }
+
+  /** Live debug readout of stick/button activity for the Key & Gamepad Tester dialog. */
+  public getGamepadLiveSummary(): Array<{ slot: number; id: string; activeButtons: number[]; ax: number; ay: number }> {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const out: Array<{ slot: number; id: string; activeButtons: number[]; ax: number; ay: number }> = [];
+    let slot = 0;
+    for (const p of pads) {
+      if (!p || !p.connected) continue;
+      const activeButtons: number[] = [];
+      for (let i = 0; i < p.buttons.length; i++) {
+        if (p.buttons[i]?.pressed || (p.buttons[i]?.value ?? 0) > 0.35) {
+          activeButtons.push(i);
+        }
+      }
+      out.push({
+        slot,
+        id: p.id,
+        activeButtons,
+        ax: +(p.axes[0] ?? 0).toFixed(2),
+        ay: +(p.axes[1] ?? 0).toFixed(2),
+      });
+      slot++;
+    }
+    return out;
+  }
+
   public sampleTankInput(
     tank: TankState,
     scheme: ControlScheme,
@@ -145,30 +183,48 @@ export class InputManager {
       }
       fire = this.mouseDown;
     } else if (scheme.startsWith('gamepad')) {
-      const padIdx = Number(scheme.replace('gamepad', ''));
-      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-      const pad = pads[padIdx];
+      const slotIdx = Number(scheme.replace('gamepad', ''));
+      const pad = this.getGamepadBySlot(slotIdx);
       if (pad && pad.connected) {
         const deadzone = 0.18;
         const ax = Math.abs(pad.axes[0] ?? 0) > deadzone ? (pad.axes[0] ?? 0) : 0;
         const ay = Math.abs(pad.axes[1] ?? 0) > deadzone ? (pad.axes[1] ?? 0) : 0;
-        const rt = pad.buttons[7]?.value ?? 0;
-        const lt = pad.buttons[6]?.value ?? 0;
+        const mag = Math.hypot(ax, ay);
 
-        if (rt > 0.1 || lt > 0.1) {
-          throttle = rt - lt;
-          steer = ax;
-        } else if (Math.hypot(ax, ay) > deadzone) {
+        // Left stick: intuitive 360° directional driving (or Right stick aim if tilted)
+        if (mag > deadzone) {
           aimAngle = Math.atan2(ay, ax);
-          throttle = Math.min(1, Math.hypot(ax, ay));
+          throttle = Math.min(1, mag);
         }
 
+        // Optional Right stick aiming override
+        const rx = Math.abs(pad.axes[2] ?? 0) > deadzone ? (pad.axes[2] ?? 0) : 0;
+        const ry = Math.abs(pad.axes[3] ?? 0) > deadzone ? (pad.axes[3] ?? 0) : 0;
+        if (Math.hypot(rx, ry) > deadzone) {
+          aimAngle = Math.atan2(ry, rx);
+        }
+
+        // LT / L2 = reverse
+        const lt = pad.buttons[6]?.value ?? 0;
+        if (lt > 0.25) {
+          throttle = -lt;
+        }
+
+        // D-Pad classic tank controls
         if (pad.buttons[12]?.pressed) throttle = 1;
         if (pad.buttons[13]?.pressed) throttle = -1;
         if (pad.buttons[14]?.pressed) steer = -1;
         if (pad.buttons[15]?.pressed) steer = 1;
 
-        fire = Boolean(pad.buttons[0]?.pressed || pad.buttons[5]?.pressed || pad.buttons[2]?.pressed);
+        // Fire on A/Cross (0), B/Circle (1), X/Square (2), RB/R1 (5), or RT/R2 trigger (7)!
+        const rt = pad.buttons[7]?.value ?? 0;
+        fire = Boolean(
+          pad.buttons[0]?.pressed ||
+            pad.buttons[1]?.pressed ||
+            pad.buttons[2]?.pressed ||
+            pad.buttons[5]?.pressed ||
+            rt > 0.35,
+        );
       }
     }
 
