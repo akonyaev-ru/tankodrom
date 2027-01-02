@@ -18,21 +18,21 @@ export const COLOR_PRESETS: readonly ColorPreset[] = [
 ];
 
 export const HULL_STYLES: ReadonlyArray<{ id: HullStyle; label: string }> = [
-  { id: 'classic', label: 'Классик' },
-  { id: 'heavy', label: 'Тяжёлый' },
-  { id: 'assault', label: 'Лёгкий' },
-  { id: 'modern', label: 'ОБТ' },
+  { id: 'classic', label: 'Т-34/85' },
+  { id: 'heavy', label: 'Осадный' },
+  { id: 'assault', label: 'Абрамс' },
+  { id: 'modern', label: 'Altay ОБТ' },
 ];
 
 export const TURRET_STYLES: ReadonlyArray<{ id: TurretStyle; label: string }> = [
-  { id: 'classic', label: 'Классик' },
-  { id: 'heavy', label: 'Тяжёлая' },
-  { id: 'assault', label: 'Скорострельная' },
-  { id: 'modern', label: 'Снайперская' },
+  { id: 'classic', label: '85мм Классик' },
+  { id: 'heavy', label: 'Осадная' },
+  { id: 'assault', label: 'Двустволка' },
+  { id: 'modern', label: '120мм ОБТ' },
 ];
 
 export const TRACK_STYLES: ReadonlyArray<{ id: TrackStyle; label: string }> = [
-  { id: 'standard', label: 'Стандарт' },
+  { id: 'standard', label: 'Катки Т-34' },
   { id: 'wide', label: 'Вездеходные' },
   { id: 'armored', label: 'Бронеэкраны' },
 ];

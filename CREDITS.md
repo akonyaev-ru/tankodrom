@@ -1,0 +1,8 @@
+# 3D Model Credits & Licenses
+
+All 11 modular 3D tank parts in `public/models/tanks/` were sourced from open-licensed 3D repositories and refined, normalized, optimized, and re-shaded in Blender for «Танчики в лабиринте»:
+
+- **Т-34/85 (`hull_classic.glb`, `turret_classic.glb`, `tracks_standard.glb`)** — based on *T-34/85 (`Rudy.blend`)* via [OpenGameArt.org](https://opengameart.org/content/t-3485), **CC0 Public Domain**. Refined in Blender: symmetrically reconstructed 5-wheel Christie suspension, edge-split cast armor shading, separate recoiling 85mm gun barrel.
+- **Осадный танк (`hull_heavy.glb`, `turret_heavy.glb`, `tracks_wide.glb`)** — based on *Tank - near future (`tank_distribution.blend`)* via [OpenGameArt.org](https://opengameart.org/content/tank-near-future), **CC-BY 3.0**. Refined in Blender: trimmed front blade, baked segmented treads + bogie wheels, siege muzzle brake, separate recoiling cannon.
+- **Абрамс (`hull_assault.glb`, `turret_assault.glb`)** — based on *Abrams tank (`abrams-tank.blend`)* via [OpenGameArt.org](https://opengameart.org/content/abrams-tank), **CC0 Public Domain**. Refined in Blender: agile chassis clearance, proportioned turret, custom twin-linked rapid-fire autocannon.
+- **Altay ОБТ (`hull_modern.glb`, `turret_modern.glb`, `tracks_armored.glb`)** — based on *1:72 ALTAY Main Battle Tank (`Altay_3D_Maket`)* by `osmantugraseker35-lab` on [GitHub](https://github.com/osmantugraseker35-lab/Altay_3D_Maket), **MIT License**. Refined in Blender: planar-dissolve optimization preserving crisp composite armor plates, remote MG station, thermal optics glass, armored side skirts, and separate recoiling 120mm gun.

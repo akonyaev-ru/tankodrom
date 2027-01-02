@@ -175,8 +175,8 @@ export class GarageTankPreview {
   }
 
   private updateCamera(): void {
-    const dist = 122;
-    const targetY = 10;
+    const dist = 108;
+    const targetY = 9;
     this.camera.position.set(
       Math.cos(this.pitch) * Math.sin(this.yaw) * dist,
       targetY + Math.sin(this.pitch) * dist,

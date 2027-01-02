@@ -8,12 +8,12 @@ export interface ModularTankCatalog {
   tracks: Record<TrackStyle, THREE.Group>;
 }
 
-/** Exact turret-ring mounting Y height (in game units) for each Quaternius hull mesh. */
+/** Exact turret-ring mounting Y height (in game units) for each Blender-refined modular hull mesh. */
 export const HULL_TURRET_MOUNT_Y: Record<HullStyle, number> = {
-  classic: 8.08,
-  heavy: 8.59,
-  assault: 9.26,
-  modern: 9.9,
+  classic: 8.29,
+  heavy: 11.47,
+  assault: 9.28,
+  modern: 9.45,
 };
 
 let cachedCatalog: ModularTankCatalog | null = null;
