@@ -1,6 +1,7 @@
 import type { HullStyle, TankSkin, TrackStyle, TurretStyle } from './types';
 
 export interface ComputedTankStats {
+  maxHp: number;
   moveSpeedMult: number;
   turnSpeedMult: number;
   reverseMult: number;
@@ -28,10 +29,10 @@ export interface ComputedTankStats {
 }
 
 export const HULL_PERK_SUMMARY: Record<HullStyle, string> = {
-  classic: 'Баланс · +1 снаряд в залпе',
-  heavy: 'Медленнее · щит на старте раунда',
-  assault: 'Быстрый и компактный · Турбо +1.5с',
-  modern: 'Лазерный прицел (1 рикошет) всегда',
+  classic: '2 HP · баланс и +1 снаряд в залпе',
+  heavy: '3 HP · медленнее, но держит 3 попадания',
+  assault: '1 HP · быстрый, компактный и Турбо +1.5с',
+  modern: '2 HP · постоянный лазерный прицел (1 рикошет)',
 };
 
 export const TURRET_PERK_SUMMARY: Record<TurretStyle, string> = {
@@ -44,20 +45,21 @@ export const TURRET_PERK_SUMMARY: Record<TurretStyle, string> = {
 export const TRACK_PERK_SUMMARY: Record<TrackStyle, string> = {
   standard: 'Баланс · быстрый задний ход',
   wide: 'Поворот +18% · скорость +8%',
-  armored: 'Магнит бонусов +35% · защита щита',
+  armored: '+1 HP брони · магнит бонусов +35%',
 };
 
 /**
  * Pure deterministic stat & perk combiner for modular 3D tank parts (Hull + Turret + Tracks).
- * Guarantees clear, fun gameplay trade-offs between nimble light tanks, heavy juggernauts, and snipers!
+ * Guarantees clear, fun gameplay trade-offs between nimble 1-HP light tanks, 2-HP mediums, and 3–4 HP juggernauts!
  */
 export function computeTankStats(skin: TankSkin): ComputedTankStats {
+  let maxHp = 2;
   let moveSpeedMult = 1.0;
   let turnSpeedMult = 1.0;
   let reverseMult = 0.78;
   let hitboxScale = 1.0;
   let visualScale = 1.0;
-  let startShield = false;
+  const startShield = false;
   let shieldInvulnBonus = 0;
   let turboDurationBonus = 0;
   let pickupRadiusMult = 1.0;
@@ -74,30 +76,33 @@ export function computeTankStats(skin: TankSkin): ComputedTankStats {
   // 1. Hull modifiers
   switch (skin.hullStyle) {
     case 'classic':
+      maxHp = 2;
       bulletMaxActiveBonus += 1;
-      perks.push('+1 пуля в залпе');
+      perks.push('2 HP · +1 пуля в залпе');
       break;
     case 'heavy':
+      maxHp = 3;
       moveSpeedMult *= 0.84;
       turnSpeedMult *= 0.88;
       hitboxScale = 1.05;
       visualScale = 1.07;
-      startShield = true;
-      perks.push('Щит на старте раунда');
+      perks.push('3 HP · тяжёлая броня');
       break;
     case 'assault':
+      maxHp = 1;
       moveSpeedMult *= 1.22;
       turnSpeedMult *= 1.22;
       hitboxScale = 0.88;
       visualScale = 0.9;
       turboDurationBonus += 1.5;
-      perks.push('Компактный · +22% скорости · Турбо +1.5с');
+      perks.push('1 HP · +22% скорости · Турбо +1.5с');
       break;
     case 'modern':
+      maxHp = 2;
       moveSpeedMult *= 1.05;
       turnSpeedMult *= 1.04;
       tacticalAimBounces = 1;
-      perks.push('Прицел с 1 рикошетом');
+      perks.push('2 HP · прицел с 1 рикошетом');
       break;
   }
 
@@ -137,10 +142,11 @@ export function computeTankStats(skin: TankSkin): ComputedTankStats {
       perks.push('Вездеход: +18% манёвренность');
       break;
     case 'armored':
-      moveSpeedMult *= 0.95;
+      maxHp += 1;
+      moveSpeedMult *= 0.93;
       shieldInvulnBonus += 0.35;
       pickupRadiusMult = 1.35;
-      perks.push('Магнит бонусов +35%');
+      perks.push('+1 HP · магнит бонусов +35%');
       break;
   }
 
@@ -155,13 +161,10 @@ export function computeTankStats(skin: TankSkin): ComputedTankStats {
     (tacticalAimBounces > 0 ? 12 : 0) +
     bulletMaxActiveBonus * 4;
   const firepowerBar = clampPct(firepowerScore);
-  const armorBar = clampPct(
-    (startShield ? 54 : 22) +
-      (skin.trackStyle === 'armored' ? 28 : skin.trackStyle === 'standard' ? 10 : 6) +
-      (skin.hullStyle === 'heavy' ? 16 : skin.hullStyle === 'modern' ? 12 : skin.hullStyle === 'classic' ? 8 : 0),
-  );
+  const armorBar = clampPct((maxHp / 4) * 100);
 
   return {
+    maxHp,
     moveSpeedMult,
     turnSpeedMult,
     reverseMult,

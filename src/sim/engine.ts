@@ -94,6 +94,9 @@ export class Simulation {
         vx: 0,
         vy: 0,
         alive: true,
+        hp: stats.maxHp,
+        maxHp: stats.maxHp,
+        hitFlashTimer: 0,
         weapon: 'normal',
         weaponAmmo: 0,
         shieldActive: stats.startShield,
@@ -161,6 +164,9 @@ export class Simulation {
       t.vx = 0;
       t.vy = 0;
       t.alive = true;
+      t.hp = stats.maxHp;
+      t.maxHp = stats.maxHp;
+      t.hitFlashTimer = 0;
       t.weapon = 'normal';
       t.weaponAmmo = 0;
       t.shieldActive = stats.startShield;
@@ -300,6 +306,7 @@ export class Simulation {
     const st = this.state;
     tank.fireCooldown = Math.max(0, tank.fireCooldown - dt);
     tank.invulnTimer = Math.max(0, tank.invulnTimer - dt);
+    tank.hitFlashTimer = Math.max(0, tank.hitFlashTimer - dt);
     tank.portalCooldown = Math.max(0, tank.portalCooldown - dt);
     tank.boostTimer = Math.max(0, tank.boostTimer - dt);
     tank.recoil = Math.max(0, tank.recoil - dt * 28);
@@ -623,7 +630,7 @@ export class Simulation {
       portalCooldown: 0,
       portalHops: 0,
       maxPortalHops: 6,
-      damage: 1,
+      damage: kind === 'homing' || kind === 'frag' ? 2 : 1,
       wallDamage: spec.wallDmg,
       targetTankId: null,
       armed: kind !== 'homing',
@@ -684,7 +691,7 @@ export class Simulation {
       const victim = st.tanks.find((t) => t.id === trace.hitTankId);
       if (victim && victim.alive) {
         if (!trace.hitSelf || trace.bounces > 0 || trace.portalHops > 0) {
-          this.hitTank(victim, tank.id);
+          this.hitTank(victim, tank.id, 2);
         }
       }
     }
@@ -782,10 +789,11 @@ export class Simulation {
           const victim = st.tanks.find((t) => t.id === hit.tankId);
           if (victim && victim.alive) {
             if (proj.kind === 'frag') {
+              this.hitTank(victim, proj.ownerId, 1);
               this.detonateFrag(proj);
             } else {
               proj.life = 0;
-              this.hitTank(victim, proj.ownerId);
+              this.hitTank(victim, proj.ownerId, proj.damage);
             }
           }
           break;
@@ -1022,7 +1030,7 @@ export class Simulation {
     for (const tank of st.tanks) {
       if (!tank.alive) continue;
       if (Math.hypot(tank.x - mine.x, tank.y - mine.y) < blastR) {
-        this.hitTank(tank, mine.ownerId);
+        this.hitTank(tank, mine.ownerId, 2);
       }
     }
 
@@ -1092,7 +1100,7 @@ export class Simulation {
     }
   }
 
-  private hitTank(victim: TankState, killerId: number | null): void {
+  private hitTank(victim: TankState, killerId: number | null, damage = 1): void {
     if (!victim.alive || victim.invulnTimer > 0) return;
 
     if (victim.shieldActive) {
@@ -1100,6 +1108,24 @@ export class Simulation {
       victim.shieldActive = false;
       victim.invulnTimer = 0.38 + stats.shieldInvulnBonus;
       this.state.events.push({ type: 'shield_break', tankId: victim.id, x: victim.x, y: victim.y });
+      return;
+    }
+
+    victim.hp = Math.max(0, victim.hp - Math.max(1, damage));
+
+    if (victim.hp > 0) {
+      victim.invulnTimer = 0.28;
+      victim.hitFlashTimer = 0.22;
+      this.state.events.push({
+        type: 'tank_hit',
+        tankId: victim.id,
+        attackerId: killerId,
+        x: victim.x,
+        y: victim.y,
+        damage,
+        hp: victim.hp,
+        maxHp: victim.maxHp,
+      });
       return;
     }
 

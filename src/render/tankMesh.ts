@@ -20,10 +20,16 @@ export interface TankVisual {
   antennaTip: THREE.Mesh;
   shieldMesh: THREE.Mesh;
   nitroFlames: THREE.Group;
+  hpBarGroup: THREE.Group;
+  hpBarBg: THREE.Mesh;
+  hpPips: THREE.Mesh[];
+  hpLastKey: string;
+  paintMats: THREE.MeshPhysicalMaterial[];
   weaponBadges: Record<Exclude<WeaponType, 'normal' | 'shield'>, THREE.Object3D>;
   skinKey: string;
   wobblePhase: number;
   smokeTimer: number;
+  damageSmokeTimer: number;
   prevSpeed: number;
   pitchAngle: number;
 }
@@ -108,10 +114,11 @@ function applyPaletteToSubtree(obj: THREE.Object3D, palette: Record<string, THRE
 export function buildTankMesh(
   skin: TankSkin,
   assets: TankSharedAssets,
-  options: { showFloorRing?: boolean; showContactShadow?: boolean; scale?: number } = {},
+  options: { showFloorRing?: boolean; showContactShadow?: boolean; showHpBar?: boolean; scale?: number } = {},
 ): TankVisual {
   const showFloorRing = options.showFloorRing ?? true;
   const showContactShadow = options.showContactShadow ?? true;
+  const showHpBar = options.showHpBar ?? false;
   const stats = computeTankStats(skin);
   const scale = (options.scale ?? 1.0) * stats.visualScale;
 
@@ -291,6 +298,51 @@ export function buildTankMesh(
   shieldMesh.visible = false;
   root.add(shieldMesh);
 
+  // Floating camera-facing 3D HP armor bar (counter-rotated in renderer so it always sits horizontally)
+  const hpBarGroup = new THREE.Group();
+  hpBarGroup.position.set(0, 32, 0);
+  hpBarGroup.visible = showHpBar;
+
+  const hpBarPivot = new THREE.Group();
+  hpBarPivot.position.set(0, 0, -24);
+  hpBarPivot.rotation.x = -Math.PI / 2 + 0.36;
+  hpBarGroup.add(hpBarPivot);
+
+  const hpBarBg = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 7.2),
+    new THREE.MeshBasicMaterial({
+      color: '#0F172A',
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+    }),
+  );
+  hpBarBg.renderOrder = 20;
+  hpBarPivot.add(hpBarBg);
+
+  const hpPips: THREE.Mesh[] = [];
+  const pipGeo = new THREE.PlaneGeometry(7.6, 3.8);
+  for (let i = 0; i < 4; i++) {
+    const pip = new THREE.Mesh(
+      pipGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#22C55E',
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+      }),
+    );
+    pip.position.z = 0.2;
+    pip.renderOrder = 21;
+    hpBarPivot.add(pip);
+    hpPips.push(pip);
+  }
+  root.add(hpBarGroup);
+
+  const paintMats = [palette.Main, palette.Main_Light, palette.Main_Dark].filter(
+    (m): m is THREE.MeshPhysicalMaterial => m instanceof THREE.MeshPhysicalMaterial,
+  );
+
   return {
     root,
     bodyTiltGroup,
@@ -299,6 +351,11 @@ export function buildTankMesh(
     antennaTip,
     shieldMesh,
     nitroFlames,
+    hpBarGroup,
+    hpBarBg,
+    hpPips,
+    hpLastKey: '',
+    paintMats,
     weaponBadges: {
       laser: laserBadge,
       homing: homingBadge,
@@ -309,6 +366,7 @@ export function buildTankMesh(
     skinKey: `${skin.colorId}|${skin.hullStyle}|${skin.turretStyle}|${skin.trackStyle}|${skin.decal}`,
     wobblePhase: 0,
     smokeTimer: 0,
+    damageSmokeTimer: 0,
     prevSpeed: 0,
     pitchAngle: 0,
   };

@@ -252,7 +252,7 @@ describe('Weapons matrix, destructible walls, shields, and 4P physics', () => {
     expect(p1.weaponAmmo).toBe(1);
   });
 
-  it('modular 3D tank parts grant distinct gameplay perks (Heavy shield, Light speed+turbo, Heavy 1-shot brick, Modern aim)', () => {
+  it('modular 3D tank parts grant distinct HP & gameplay perks (Light 1 HP, Classic/Modern 2 HP, Heavy 3 HP, Armored +1 HP)', () => {
     const heavyPlayer: PlayerConfig = {
       id: 1,
       name: 'Тяжёлый',
@@ -271,25 +271,37 @@ describe('Weapons matrix, destructible walls, shields, and 4P physics', () => {
       control: 'ijkl',
       skin: makeSkin('cobalt', 'modern', 'modern', 'standard'),
     };
+    const heavyStdPlayer: PlayerConfig = {
+      id: 4,
+      name: 'Осадный Стандарт',
+      control: 'tfgh',
+      skin: makeSkin('marigold', 'heavy', 'classic', 'standard'),
+    };
 
-    const sim = new Simulation([heavyPlayer, lightPlayer, modernPlayer], DEFAULT_SETTINGS, 707);
+    const sim = new Simulation([heavyPlayer, lightPlayer, modernPlayer, heavyStdPlayer], DEFAULT_SETTINGS, 707);
     sim.state.roundPhase = 'playing';
 
-    const tHeavy = sim.state.tanks[0]!;
+    const tHeavyArmored = sim.state.tanks[0]!;
     const tLight = sim.state.tanks[1]!;
     const tModern = sim.state.tanks[2]!;
+    const tHeavyStd = sim.state.tanks[3]!;
 
-    // Heavy hull starts round with built-in shield; Light & Modern do not
-    expect(tHeavy.shieldActive).toBe(true);
-    expect(tLight.shieldActive).toBe(false);
-    expect(tModern.shieldActive).toBe(false);
+    // Balanced multi-HP pool: Light = 1 HP, Modern = 2 HP, Heavy = 3 HP, Heavy + Armored skirts = 4 HP
+    expect(tLight.maxHp).toBe(1);
+    expect(tLight.hp).toBe(1);
+    expect(tModern.maxHp).toBe(2);
+    expect(tModern.hp).toBe(2);
+    expect(tHeavyStd.maxHp).toBe(3);
+    expect(tHeavyStd.hp).toBe(3);
+    expect(tHeavyArmored.maxHp).toBe(4);
+    expect(tHeavyArmored.hp).toBe(4);
 
     // Modern hull has permanent 1-bounce tactical aim preview even on normal weapon
     expect(sim.getLaserPreview(tModern).length).toBeGreaterThanOrEqual(2);
     expect(sim.getLaserPreview(tLight).length).toBe(0);
 
     // Heavy turret shells deal 2 wall damage (1-shot brick break); Modern turret shells fly faster
-    const heavyShot = sim.spawnBullet(tHeavy, 'normal', 0);
+    const heavyShot = sim.spawnBullet(tHeavyArmored, 'normal', 0);
     const modernShot = sim.spawnBullet(tModern, 'normal', 0);
     expect(heavyShot.wallDamage).toBe(2);
     expect(modernShot.speed).toBeGreaterThan(heavyShot.speed * 1.2);
@@ -300,5 +312,53 @@ describe('Weapons matrix, destructible walls, shields, and 4P physics', () => {
     tLight.y = nitro.y;
     sim.step(new Map([[tLight.id, { throttle: 0, steer: 0, aimAngle: null, fire: false, fireJustPressed: false }]]));
     expect(tLight.boostTimer).toBeGreaterThan(5.3);
+  });
+
+  it('multi-HP combat: Heavy 3 HP survives 2 normal hits with tank_hit events & dies on 3rd; Laser deals 2 damage', () => {
+    const p1Cfg: PlayerConfig = {
+      id: 1,
+      name: 'Стрелок',
+      control: 'wasd',
+      skin: makeSkin('cobalt', 'classic', 'classic', 'standard'),
+    };
+    const p2Cfg: PlayerConfig = {
+      id: 2,
+      name: 'Тяжёлый',
+      control: 'arrows',
+      skin: makeSkin('cherry', 'heavy', 'heavy', 'standard'),
+    };
+    const sim = new Simulation([p1Cfg, p2Cfg], { ...DEFAULT_SETTINGS, enableDestructible: false, enablePortals: false }, 808);
+    sim.state.roundPhase = 'playing';
+    const shooter = sim.state.tanks[0]!;
+    const target = sim.state.tanks[1]!;
+
+    shooter.x = 135;
+    shooter.y = 150;
+    shooter.angle = 0;
+    target.x = 225;
+    target.y = 150;
+    target.angle = Math.PI;
+    sim.state.maze.vWalls[1]![2]!.kind = 'empty';
+    expect(target.hp).toBe(3);
+
+    const empty = new Map<number, TankInput>();
+
+    // Hit 1 (normal bullet -> 1 dmg -> 2 HP left, alive!)
+    shooter.fireCooldown = 0;
+    sim.spawnBullet(shooter, 'normal', 0);
+    for (let i = 0; i < 30; i++) sim.step(empty);
+    const ev1 = sim.consumeEvents();
+    expect(target.alive).toBe(true);
+    expect(target.hp).toBe(2);
+    expect(ev1.some((e) => e.type === 'tank_hit' && e.hp === 2)).toBe(true);
+
+    // Hit 2 (laser -> 2 dmg -> destroys remaining 2 HP!)
+    target.invulnTimer = 0;
+    shooter.weapon = 'laser';
+    shooter.weaponAmmo = 1;
+    shooter.fireCooldown = 0;
+    expect(sim.tryFire(shooter)).toBe(true);
+    expect(target.hp).toBe(0);
+    expect(target.alive).toBe(false);
   });
 });

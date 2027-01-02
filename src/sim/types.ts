@@ -121,6 +121,9 @@ export interface TankState {
   vx: number;
   vy: number;
   alive: boolean;
+  hp: number;
+  maxHp: number;
+  hitFlashTimer: number;
   weapon: WeaponType;
   weaponAmmo: number;
   shieldActive: boolean;
@@ -200,6 +203,7 @@ export type SimEvent =
   | { type: 'boost'; tankId: number; x: number; y: number }
   | { type: 'pickup'; tankId: number; weapon: Exclude<WeaponType, 'normal'>; x: number; y: number }
   | { type: 'shield_break'; tankId: number; x: number; y: number }
+  | { type: 'tank_hit'; tankId: number; attackerId: number | null; x: number; y: number; damage: number; hp: number; maxHp: number }
   | { type: 'tank_destroyed'; tankId: number; killerId: number | null; x: number; y: number; colorHex: string }
   | { type: 'frag_explode'; x: number; y: number }
   | { type: 'mine_explode'; x: number; y: number }

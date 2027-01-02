@@ -70,6 +70,9 @@ export class SoundEngine {
         case 'shield_break':
           this.playTone(760, 220, 0.22, 'triangle', 0.28);
           break;
+        case 'tank_hit':
+          this.playArmorHit();
+          break;
         case 'tank_destroyed':
         case 'frag_explode':
         case 'mine_explode':
@@ -159,6 +162,11 @@ export class SoundEngine {
   private playPickup(): void {
     this.playTone(523, 784, 0.09, 'sine', 0.2);
     setTimeout(() => this.playTone(784, 1046, 0.12, 'sine', 0.2), 65);
+  }
+
+  private playArmorHit(): void {
+    this.playTone(540, 145, 0.14, 'sawtooth', 0.24);
+    this.playNoise(0.11, 1100, 0.28);
   }
 
   private playExplosion(): void {

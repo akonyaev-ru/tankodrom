@@ -1135,6 +1135,12 @@ export class ToyDioramaRenderer {
       } else if (ev.type === 'shield_break') {
         this.spawnSparks(ev.x, ev.y, 0, 1, '#38BDF8', 14);
         this.spawnShockwaveRing(ev.x, ev.y, '#38BDF8', 52);
+      } else if (ev.type === 'tank_hit') {
+        this.spawnSparks(ev.x, ev.y, 0, 1, '#FB923C', 14);
+        this.spawnGlowBurst(ev.x, ev.y, '#FB923C', 38, 0.16);
+        this.spawnShockwaveRing(ev.x, ev.y, '#F97316', 38);
+        this.triggerFlash(ev.x, ev.y, '#FB923C', 5200, 0.12);
+        this.triggerShake(0.11, 3.8);
       } else if (ev.type === 'portal') {
         const col = ev.color === 'cyan' ? '#22D3EE' : '#E879F9';
         this.spawnSparks(ev.x1, ev.y1, 1, 0, col, 8);
@@ -1247,6 +1253,7 @@ export class ToyDioramaRenderer {
         vis = buildTankMesh(tank.skin, this.tankAssets, {
           showFloorRing: true,
           showContactShadow: true,
+          showHpBar: true,
           scale: 1.0,
         });
         this.dynamicGroup.add(vis.root);
@@ -1270,6 +1277,47 @@ export class ToyDioramaRenderer {
 
       vis.root.position.set(rx, 0, ry);
       vis.root.rotation.y = -rAngle;
+      vis.hpBarGroup.rotation.y = rAngle; // Keep floating 3D HP bar horizontal to camera!
+
+      // Sync 3D HP pips only when HP or maxHP changes (zero per-frame overhead)
+      const hpKey = `${tank.hp}/${tank.maxHp}`;
+      if (vis.hpLastKey !== hpKey) {
+        vis.hpLastKey = hpKey;
+        const maxHp = Math.max(1, Math.min(4, tank.maxHp));
+        const step = 9.4;
+        const totalW = maxHp * 7.6 + (maxHp - 1) * 1.8 + 4.4;
+        vis.hpBarBg.scale.x = totalW;
+        const startX = -((maxHp - 1) * step) * 0.5;
+        const activeHex =
+          tank.hp === tank.maxHp ? '#22C55E' : tank.hp === 1 ? '#EF4444' : '#F59E0B';
+        for (let i = 0; i < vis.hpPips.length; i++) {
+          const pip = vis.hpPips[i]!;
+          pip.visible = i < maxHp;
+          if (i < maxHp) {
+            pip.position.x = startX + i * step;
+            const mat = pip.material as THREE.MeshBasicMaterial;
+            if (i < tank.hp) {
+              mat.color.set(activeHex);
+              mat.opacity = 0.96;
+            } else {
+              mat.color.set('#334155');
+              mat.opacity = 0.42;
+            }
+          }
+        }
+      }
+
+      // Brief warm-white armor hit flash on non-lethal damage
+      const flashRatio = tank.hitFlashTimer > 0 ? Math.min(1, tank.hitFlashTimer / 0.22) : 0;
+      for (const pm of vis.paintMats) {
+        if (flashRatio > 0) {
+          pm.emissive.set('#FDBA74');
+          pm.emissiveIntensity = flashRatio * 1.15;
+        } else if (pm.emissiveIntensity !== 0) {
+          pm.emissiveIntensity = 0;
+        }
+      }
+
       vis.barrelGroup.position.x = -tank.recoil * 0.65;
       vis.shieldMesh.visible = tank.shieldActive;
       if (tank.shieldActive && !this.reducedMotion) {
@@ -1307,6 +1355,39 @@ export class ToyDioramaRenderer {
         if (vis.smokeTimer <= 0) {
           vis.smokeTimer = isNitro ? 0.06 : 0.18;
           this.spawnExhaustWisp(tank.x, tank.y, tank.angle, isNitro);
+        }
+      }
+
+      // Wounded armor damage smoke (visible cue when a multi-HP tank has taken hits!)
+      if (tank.hp < tank.maxHp && !this.reducedMotion) {
+        vis.damageSmokeTimer -= dt;
+        if (vis.damageSmokeTimer <= 0) {
+          const critical = tank.hp <= 1;
+          vis.damageSmokeTimer = critical ? 0.13 : 0.26;
+          const puff = new THREE.Mesh(
+            this.puffGeo,
+            critical && Math.random() < 0.35 ? this.puffCoreMat : this.puffOuterMat,
+          );
+          puff.position.set(
+            tank.x + (Math.random() - 0.5) * 10,
+            18,
+            tank.y + (Math.random() - 0.5) * 10,
+          );
+          this.fxGroup.add(puff);
+          this.particles.push({
+            mesh: puff,
+            vx: (Math.random() - 0.5) * 18,
+            vy: 34 + Math.random() * 24,
+            vz: (Math.random() - 0.5) * 18,
+            rx: 0,
+            ry: 0,
+            rz: 0,
+            life: critical ? 0.42 : 0.36,
+            maxLife: 0.42,
+            kind: 'exhaust',
+            startScale: critical ? 5.2 : 4.0,
+            endScale: 0.6,
+          });
         }
       }
     }

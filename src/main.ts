@@ -264,18 +264,18 @@ function renderGarage(celebrate = false): void {
   garageStatsPanelEl.innerHTML = '';
   const barsGrid = document.createElement('div');
   barsGrid.className = 'stat-bars-grid';
-  const statDefs: Array<{ label: string; val: number }> = [
-    { label: 'Скорость', val: stats.bars.speed },
-    { label: 'Манёвренность', val: stats.bars.agility },
-    { label: 'Огневая мощь', val: stats.bars.firepower },
-    { label: 'Броня', val: stats.bars.armor },
+  const statDefs: Array<{ label: string; val: number; display: string }> = [
+    { label: 'Скорость', val: stats.bars.speed, display: String(stats.bars.speed) },
+    { label: 'Манёвренность', val: stats.bars.agility, display: String(stats.bars.agility) },
+    { label: 'Огневая мощь', val: stats.bars.firepower, display: String(stats.bars.firepower) },
+    { label: 'Здоровье', val: stats.bars.armor, display: `${stats.maxHp} HP` },
   ];
   for (const sd of statDefs) {
     const row = document.createElement('div');
     row.className = 'stat-row';
     const head = document.createElement('div');
     head.className = 'stat-row-head';
-    head.innerHTML = `<span>${sd.label}</span><span class="tabular-nums">${sd.val}</span>`;
+    head.innerHTML = `<span>${sd.label}</span><span class="tabular-nums">${sd.display}</span>`;
     const track = document.createElement('div');
     track.className = 'stat-track';
     const fill = document.createElement('div');
@@ -411,6 +411,13 @@ function applyLiveSkin(slot: number): void {
   const tank = sim.state.tanks[slot];
   if (tank) {
     tank.skin = { ...profile.skins[slot]! };
+    const stats = computeTankStats(tank.skin);
+    tank.maxHp = stats.maxHp;
+    if (inLobby || sim.state.roundPhase === 'countdown') {
+      tank.hp = stats.maxHp;
+    } else {
+      tank.hp = Math.min(tank.hp, tank.maxHp);
+    }
   }
 }
 
@@ -522,7 +529,7 @@ function updateHudDom(): void {
     sim.state.matchWinnerId ?? '',
     ...sim.state.tanks.map(
       (t) =>
-        `${t.id}:${t.score}:${t.alive ? 1 : 0}:${t.weapon}:${t.weaponAmmo}:${t.shieldActive ? 1 : 0}:${t.boostTimer > 0 ? t.boostTimer.toFixed(1) : 0}:${t.skin.bodyHex}`,
+        `${t.id}:${t.score}:${t.alive ? 1 : 0}:${t.hp}/${t.maxHp}:${t.weapon}:${t.weaponAmmo}:${t.shieldActive ? 1 : 0}:${t.boostTimer > 0 ? t.boostTimer.toFixed(1) : 0}:${t.skin.bodyHex}`,
     ),
   ].join('|');
   if (sig === lastHudSignature) return;
@@ -557,6 +564,18 @@ function updateHudDom(): void {
     name.className = 'status-name';
     name.textContent = t.name;
 
+    const hpWrap = document.createElement('span');
+    hpWrap.className = 'status-hp-pips';
+    hpWrap.setAttribute('aria-label', `Здоровье ${t.hp} из ${t.maxHp}`);
+    const hpState =
+      t.hp <= 0 ? 'empty' : t.hp === t.maxHp ? 'full' : t.hp === 1 ? 'crit' : 'warn';
+    for (let i = 0; i < t.maxHp; i++) {
+      const pip = document.createElement('span');
+      pip.className =
+        i < t.hp ? `hp-pip hp-pip--${hpState}` : 'hp-pip hp-pip--empty';
+      hpWrap.appendChild(pip);
+    }
+
     const wep = document.createElement('span');
     wep.className = t.weapon === 'normal' ? 'status-weapon' : 'status-weapon status-weapon--special';
     wep.textContent =
@@ -564,7 +583,7 @@ function updateHudDom(): void {
         ? WEAPON_LABELS.normal
         : `${WEAPON_LABELS[t.weapon]}${t.weaponAmmo > 1 ? ` ×${t.weaponAmmo}` : ''}`;
 
-    card.append(gem, name, wep);
+    card.append(gem, name, hpWrap, wep);
 
     if (t.shieldActive) {
       const sh = document.createElement('span');
