@@ -64,6 +64,7 @@ export class Simulation {
   public players: PlayerConfig[];
   private rng: SeededRNG;
   private homingFields = new Map<number, { cellKey: number; field: FlowField }>();
+  private roundEndGraceTimer = 0;
 
   constructor(players: PlayerConfig[], settings: MatchSettings, seed = 1337) {
     this.players = players.map((p) => ({ ...p, skin: { ...p.skin } }));
@@ -140,6 +141,7 @@ export class Simulation {
     const scores = new Map(this.state.tanks.map((t) => [t.id, t.score]));
     const { maze, spawns } = generateMaze(this.settings, nextSeed, this.players.length);
     this.homingFields.clear();
+    this.roundEndGraceTimer = 0;
 
     this.state.seed = nextSeed;
     this.state.roundNumber++;
@@ -279,26 +281,40 @@ export class Simulation {
       }
     }
 
-    // 6. Round end check (allow 1.2s tie window if last two die near-simultaneously)
+    // 6. Round end check (0.75s tie window when 1 tank remains so mid-flight lethal bullets can still tie!)
     const aliveTanks = st.tanks.filter((t) => t.alive);
     if (st.tanks.length >= 2 && aliveTanks.length <= 1) {
-      const winner = aliveTanks[0] ?? null;
-      if (winner) winner.score++;
-      st.roundWinnerId = winner ? winner.id : null;
-
-      if (this.settings.winScore > 0 && winner && winner.score >= this.settings.winScore) {
-        st.roundPhase = 'match_over';
-        st.matchWinnerId = winner.id;
-        st.phaseTimer = 0;
+      if (aliveTanks.length === 1 && this.roundEndGraceTimer <= 0) {
+        this.roundEndGraceTimer = 0.75;
       } else {
-        st.roundPhase = 'round_over';
-        st.phaseTimer = 2.0;
+        if (aliveTanks.length === 1) {
+          this.roundEndGraceTimer -= dt;
+        } else {
+          this.roundEndGraceTimer = 0;
+        }
+        if (this.roundEndGraceTimer <= 0) {
+          this.roundEndGraceTimer = 0;
+          const winner = aliveTanks[0] ?? null;
+          if (winner) winner.score++;
+          st.roundWinnerId = winner ? winner.id : null;
+
+          if (this.settings.winScore > 0 && winner && winner.score >= this.settings.winScore) {
+            st.roundPhase = 'match_over';
+            st.matchWinnerId = winner.id;
+            st.phaseTimer = 0;
+          } else {
+            st.roundPhase = 'round_over';
+            st.phaseTimer = 2.0;
+          }
+          st.events.push({
+            type: 'round_end',
+            winnerId: st.roundWinnerId,
+            matchWinnerId: st.matchWinnerId,
+          });
+        }
       }
-      st.events.push({
-        type: 'round_end',
-        winnerId: st.roundWinnerId,
-        matchWinnerId: st.matchWinnerId,
-      });
+    } else {
+      this.roundEndGraceTimer = 0;
     }
   }
 
@@ -568,7 +584,7 @@ export class Simulation {
                 wallDmg: stats.bulletWallDamage,
               };
 
-    // Anti-spawn-through-wall sweep from tank center to muzzle tip
+    // Anti-spawn-through-wall AND point-blank enemy sweep from tank center to muzzle tip
     const muzzleHit = sweepSegment(
       st.maze,
       tank.x,
@@ -576,6 +592,7 @@ export class Simulation {
       dirX * MUZZLE_LEN,
       dirY * MUZZLE_LEN,
       spec.r,
+      { tanks: st.tanks, ignoreTankId: tank.id },
     );
 
     let spawnX = tank.x + dirX * MUZZLE_LEN;
@@ -584,31 +601,44 @@ export class Simulation {
     let vy = dirY * spec.speed;
     let bounces = 0;
     let grace = spec.grace;
+    let consumedAtMuzzle = false;
 
-    if (muzzleHit && muzzleHit.kind === 'wall') {
+    if (muzzleHit && muzzleHit.kind === 'tank' && muzzleHit.tankId !== undefined) {
+      spawnX = muzzleHit.x;
+      spawnY = muzzleHit.y;
+      const victim = st.tanks.find((t) => t.id === muzzleHit.tankId);
+      if (victim && victim.alive) {
+        const dmg = kind === 'homing' || kind === 'frag' ? 2 : 1;
+        this.hitTank(victim, tank.id, dmg);
+      }
+      consumedAtMuzzle = true;
+    } else if (muzzleHit && muzzleHit.kind === 'wall') {
       spawnX = muzzleHit.x + muzzleHit.nx * 1.2;
       spawnY = muzzleHit.y + muzzleHit.ny * 1.2;
-      const dot = vx * muzzleHit.nx + vy * muzzleHit.ny;
-      if (dot < 0) {
-        vx -= 2 * dot * muzzleHit.nx;
-        vy -= 2 * dot * muzzleHit.ny;
-        const nlen = Math.hypot(vx, vy) || 1;
-        vx = (vx / nlen) * spec.speed;
-        vy = (vy / nlen) * spec.speed;
-        bounces = 1;
-        // Keep brief muzzle grace so firing near a wall doesn't explode inside your own nose on frame 0
-        grace = Math.max(0.11, spec.grace * 0.8);
-        if (muzzleHit.wall && muzzleHit.wall.kind === 'crackable') {
-          this.damageWall(muzzleHit.wall, spec.wallDmg);
+      if (muzzleHit.wall && muzzleHit.wall.kind === 'crackable') {
+        // Brick walls absorb shots cleanly — ZERO ricochet off brick walls!
+        this.damageWall(muzzleHit.wall, spec.wallDmg);
+        consumedAtMuzzle = true;
+      } else {
+        const dot = vx * muzzleHit.nx + vy * muzzleHit.ny;
+        if (dot < 0) {
+          vx -= 2 * dot * muzzleHit.nx;
+          vy -= 2 * dot * muzzleHit.ny;
+          const nlen = Math.hypot(vx, vy) || 1;
+          vx = (vx / nlen) * spec.speed;
+          vy = (vy / nlen) * spec.speed;
+          bounces = 1;
+          // Keep brief muzzle grace so firing near a solid wall doesn't explode inside your own nose on frame 0
+          grace = Math.max(0.11, spec.grace * 0.8);
+          st.events.push({
+            type: 'ricochet',
+            x: muzzleHit.x,
+            y: muzzleHit.y,
+            nx: muzzleHit.nx,
+            ny: muzzleHit.ny,
+            kind,
+          });
         }
-        st.events.push({
-          type: 'ricochet',
-          x: muzzleHit.x,
-          y: muzzleHit.y,
-          nx: muzzleHit.nx,
-          ny: muzzleHit.ny,
-          kind,
-        });
       }
     }
 
@@ -622,7 +652,7 @@ export class Simulation {
       vy,
       speed: spec.speed,
       radius: spec.r,
-      life: spec.life,
+      life: consumedAtMuzzle ? 0 : spec.life,
       maxLife: spec.life,
       bounces,
       maxBounces: spec.maxBounces,
@@ -637,7 +667,6 @@ export class Simulation {
       trail: [{ x: spawnX, y: spawnY }],
     };
 
-    st.projectiles.push(proj);
     tank.recoil = kind === 'gatling' ? 3.5 : 6.5;
     st.events.push({
       type: 'shot',
@@ -647,6 +676,16 @@ export class Simulation {
       y: spawnY,
       angle,
     });
+
+    if (consumedAtMuzzle) {
+      if (kind === 'frag') {
+        proj.life = 0.01;
+        this.detonateFrag(proj);
+      }
+      return proj;
+    }
+
+    st.projectiles.push(proj);
     return proj;
   }
 
@@ -789,7 +828,7 @@ export class Simulation {
           const victim = st.tanks.find((t) => t.id === hit.tankId);
           if (victim && victim.alive) {
             if (proj.kind === 'frag') {
-              this.hitTank(victim, proj.ownerId, 1);
+              this.hitTank(victim, proj.ownerId, 2);
               this.detonateFrag(proj);
             } else {
               proj.life = 0;
@@ -838,15 +877,14 @@ export class Simulation {
           proj.y = hit.y + hit.ny * 0.12;
 
           if (hit.wall.kind === 'crackable') {
-            const broken = this.damageWall(hit.wall, proj.wallDamage);
+            // Brick walls ALWAYS absorb the impact — never ricochet off brick walls!
+            this.damageWall(hit.wall, proj.wallDamage);
             if (proj.kind === 'frag') {
               this.detonateFrag(proj);
-              break;
-            }
-            if (proj.kind === 'homing' || broken) {
+            } else {
               proj.life = 0;
-              break;
             }
+            break;
           }
 
           // Exact reflection with forced speed renormalization (zero float drift)
@@ -1114,7 +1152,8 @@ export class Simulation {
     victim.hp = Math.max(0, victim.hp - Math.max(1, damage));
 
     if (victim.hp > 0) {
-      victim.invulnTimer = 0.28;
+      // Short 0.10s anti-double-tick grace prevents same-tick shrapnel double hits while letting rapid-fire & gatling land cleanly!
+      victim.invulnTimer = 0.1;
       victim.hitFlashTimer = 0.22;
       this.state.events.push({
         type: 'tank_hit',

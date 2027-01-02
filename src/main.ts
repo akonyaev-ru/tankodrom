@@ -600,7 +600,8 @@ function updateHudDom(): void {
 
       const bar = document.createElement('span');
       bar.className = 'status-nitro-bar';
-      const frac = Math.max(0, Math.min(1, t.boostTimer / NITRO_DURATION));
+      const maxBoostDur = NITRO_DURATION + computeTankStats(t.skin).turboDurationBonus;
+      const frac = Math.max(0, Math.min(1, t.boostTimer / maxBoostDur));
       bar.style.transform = `scaleX(${frac.toFixed(3)})`;
       card.appendChild(bar);
     }
@@ -707,6 +708,16 @@ btnOpenGarageHud.addEventListener('click', openGarage);
 garageDialog.addEventListener('close', () => {
   garagePreview?.stop();
 });
+
+// Ensure all dialog close/submit buttons work cleanly across every browser engine
+for (const dlg of [garageDialog, keyTesterDialog]) {
+  dlg.querySelectorAll('form[method="dialog"] button[type="submit"]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      dlg.close();
+    });
+  });
+}
 
 btnGarageRecoil.addEventListener('click', () => {
   sound.unlock();

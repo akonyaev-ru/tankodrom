@@ -361,4 +361,91 @@ describe('Weapons matrix, destructible walls, shields, and 4P physics', () => {
     expect(target.hp).toBe(0);
     expect(target.alive).toBe(false);
   });
+
+  it('brick walls absorb projectiles completely (zero ricochet both at range and point-blank)', () => {
+    const sim = new Simulation(makePlayers(2), { ...DEFAULT_SETTINGS, enablePortals: false }, 909);
+    sim.state.roundPhase = 'playing';
+    const shooter = sim.state.tanks[0]!;
+    const m = sim.state.maze;
+
+    // Place a known crackable vertical brick wall right at col 2, row 1 (x = 200)
+    m.vWalls[1]![2]!.kind = 'crackable';
+    m.vWalls[1]![2]!.hp = 2;
+    m.vWalls[1]![2]!.maxHp = 2;
+    // Keep other player far away
+    sim.state.tanks[1]!.x = 850;
+    sim.state.tanks[1]!.y = 550;
+
+    // 1. Mid-range shot into brick wall: cracks to hp=1, bullet consumed, NO ricochet!
+    shooter.x = 145;
+    shooter.y = 150;
+    shooter.angle = 0;
+    shooter.fireCooldown = 0;
+    sim.spawnBullet(shooter, 'normal', 0);
+    const empty = new Map<number, TankInput>();
+    for (let i = 0; i < 20; i++) sim.step(empty);
+    const evMid = sim.consumeEvents();
+    expect(m.vWalls[1]![2]!.hp).toBe(1);
+    expect(m.vWalls[1]![2]!.kind).toBe('crackable');
+    expect(sim.state.projectiles.length).toBe(0);
+    expect(evMid.some((e) => e.type === 'ricochet')).toBe(false);
+    expect(evMid.some((e) => e.type === 'wall_crack')).toBe(true);
+
+    // 2. Point-blank flush shot into brick wall: breaks wall, NO rebound bullet!
+    shooter.x = 176;
+    shooter.y = 150;
+    shooter.angle = 0;
+    shooter.fireCooldown = 0;
+    sim.spawnBullet(shooter, 'normal', 0);
+    const evFlush = sim.consumeEvents();
+    expect(m.vWalls[1]![2]!.kind).toBe('broken');
+    expect(sim.state.projectiles.length).toBe(0);
+    expect(evFlush.some((e) => e.type === 'ricochet')).toBe(false);
+    expect(evFlush.some((e) => e.type === 'wall_break')).toBe(true);
+  });
+
+  it('point-blank nose-to-nose shot hits reliably and 0.75s tie window allows mutual kill draw', () => {
+    const p1Cfg: PlayerConfig = {
+      id: 1,
+      name: 'Лёгкий 1',
+      control: 'wasd',
+      skin: makeSkin('cobalt', 'assault', 'classic', 'standard'),
+    };
+    const p2Cfg: PlayerConfig = {
+      id: 2,
+      name: 'Лёгкий 2',
+      control: 'arrows',
+      skin: makeSkin('cherry', 'assault', 'classic', 'standard'),
+    };
+    const sim = new Simulation([p1Cfg, p2Cfg], { ...DEFAULT_SETTINGS, enableDestructible: false, enablePortals: false }, 950);
+    sim.state.roundPhase = 'playing';
+    const t1 = sim.state.tanks[0]!;
+    const t2 = sim.state.tanks[1]!;
+
+    // Nose-to-nose point-blank check
+    t1.x = 140;
+    t1.y = 150;
+    t1.angle = 0;
+    t2.x = 172;
+    t2.y = 150;
+    t2.angle = Math.PI;
+    sim.state.maze.vWalls[1]![2]!.kind = 'empty';
+
+    // Both fire within 0.2s of each other (t2 fires bullet just before dying -> mutual draw!)
+    t2.x = 240;
+    t1.fireCooldown = 0;
+    t2.fireCooldown = 0;
+    sim.spawnBullet(t1, 'normal', 0);
+    sim.spawnBullet(t2, 'normal', 0);
+
+    const empty = new Map<number, TankInput>();
+    for (let i = 0; i < 60; i++) sim.step(empty);
+
+    expect(t1.alive).toBe(false);
+    expect(t2.alive).toBe(false);
+    expect(sim.state.roundPhase).toBe('round_over');
+    expect(sim.state.roundWinnerId).toBeNull();
+    expect(t1.score).toBe(0);
+    expect(t2.score).toBe(0);
+  });
 });
