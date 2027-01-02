@@ -73,6 +73,10 @@ export class Simulation {
     if (this.settings.enableBoostPads) {
       this.spawnNitro();
     }
+    if (this.settings.enablePowerups) {
+      this.spawnCrate();
+      this.spawnCrate();
+    }
   }
 
   private createInitialState(seed: number): SimState {
@@ -171,6 +175,10 @@ export class Simulation {
 
     if (this.settings.enableBoostPads) {
       this.spawnNitro();
+    }
+    if (this.settings.enablePowerups) {
+      this.spawnCrate();
+      this.spawnCrate();
     }
   }
 

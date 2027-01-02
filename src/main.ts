@@ -479,7 +479,7 @@ function updateHudDom(): void {
     if (t.boostTimer > 0) {
       const nb = document.createElement('span');
       nb.className = 'status-badge-nitro';
-      nb.textContent = `Нитро ${t.boostTimer.toFixed(1)}с`;
+      nb.textContent = `⚡ ${t.boostTimer.toFixed(1)}с`;
       card.appendChild(nb);
 
       const bar = document.createElement('span');
@@ -658,6 +658,7 @@ function frame(now: number): void {
   } else {
     sim.state.time += frameDt;
     for (const n of sim.state.nitros) n.bobPhase += frameDt * 3.8;
+    for (const c of sim.state.crates) c.bobPhase += frameDt * 3.2;
   }
 
   const laserPreviews = sim.state.tanks

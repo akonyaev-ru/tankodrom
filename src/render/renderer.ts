@@ -9,19 +9,17 @@ import type {
   Maze,
   SimEvent,
   SimState,
-  WeaponType,
 } from '../sim/types';
 import {
   createBrushedMetalCapPBR,
   createCeramicRimPBR,
-  createClayBrickPBR,
   createContactShadowTexture,
-  createCrateIconTexture,
   createDiecastPaintRoughness,
   createGlowSpriteTexture,
   createMortarPBR,
   createPortalVortexTexture,
   createSolidWallPBR,
+  createStoneBrickPBR,
   FloorDecalSurface,
 } from './textures';
 import {
@@ -30,6 +28,7 @@ import {
   type TankSharedAssets,
   type TankVisual,
 } from './tankMesh';
+import { PickupMeshFactory } from './pickupMeshes';
 
 interface DebrisParticle {
   mesh: THREE.Object3D;
@@ -116,12 +115,10 @@ export class ToyDioramaRenderer {
   private readonly bulletGoldMat: THREE.MeshStandardMaterial;
   private readonly fragMat: THREE.MeshStandardMaterial;
   private readonly homingMat: THREE.MeshStandardMaterial;
-  private readonly nitroCoreMat: THREE.MeshStandardMaterial;
-  private readonly nitroCapMat: THREE.MeshStandardMaterial;
   private readonly portalCyanVortexMat: THREE.MeshBasicMaterial;
   private readonly portalMagentaVortexMat: THREE.MeshBasicMaterial;
-  private readonly crateMats = new Map<Exclude<WeaponType, 'normal'>, THREE.MeshStandardMaterial[]>();
   private readonly tankAssets: TankSharedAssets;
+  private readonly pickupFactory: PickupMeshFactory;
 
   // Shared pre-compiled FX materials (zero mid-battle material allocation or shader stalls!)
   private readonly puffCoreMat: THREE.MeshStandardMaterial;
@@ -141,7 +138,6 @@ export class ToyDioramaRenderer {
   private readonly projGlowHomingMat: THREE.SpriteMaterial;
   private readonly mineDiscMat: THREE.MeshStandardMaterial;
   private readonly mineLedMat: THREE.MeshStandardMaterial;
-  private readonly nitroHaloMat: THREE.MeshStandardMaterial;
 
   // Shared cached geometries (allocated ONCE, never recreated!)
   private readonly plinthGeo = new RoundedBoxGeometry(WALL_SPAN + 2, 7, VISUAL_WALL_THICK + 3.2, 2, 1.8);
@@ -149,16 +145,17 @@ export class ToyDioramaRenderer {
   private readonly solidCapGeo = new RoundedBoxGeometry(WALL_SPAN - 4, 3.4, VISUAL_WALL_THICK - 2, 2, 1.2);
   private readonly postGeo = new RoundedBoxGeometry(VISUAL_WALL_THICK + 4.8, POST_HEIGHT, VISUAL_WALL_THICK + 4.8, 2, 3.8);
   private readonly studGeo = new THREE.CylinderGeometry(5.2, 6, 3, 14);
-  private readonly mortarCoreGeo = new THREE.BoxGeometry(82, 29, VISUAL_WALL_THICK - 2.4);
-  private readonly brickUnitGeo = new RoundedBoxGeometry(20.5, 9.2, VISUAL_WALL_THICK + 0.6, 1, 1.6);
-  private readonly brickHalfGeo = new RoundedBoxGeometry(10.5, 9.2, VISUAL_WALL_THICK + 0.6, 1, 1.4);
-  private readonly brickDebrisGeo = new RoundedBoxGeometry(10.5, 6.5, 6.2, 1, 1.2);
+  private readonly mortarCoreGeo = new THREE.BoxGeometry(82, 24.5, VISUAL_WALL_THICK - 2.6);
+  // Crisp masonry spacing so dark cool mortar lines clearly reveal every individual light brick
+  // while the top face shows clean light stone bricks (mortar core sits 5 units below top!)
+  private readonly brickUnitGeo = new RoundedBoxGeometry(19.2, 8.6, VISUAL_WALL_THICK + 1.0, 1, 1.5);
+  private readonly brickHalfGeo = new RoundedBoxGeometry(9.8, 8.6, VISUAL_WALL_THICK + 1.0, 1, 1.3);
+  private readonly brickDebrisGeo = new RoundedBoxGeometry(10.2, 6.2, 6.0, 1, 1.2);
   private readonly chunkGeo = new RoundedBoxGeometry(7.2, 7.2, 7.2, 1, 1.4);
   private readonly puffGeo = new THREE.SphereGeometry(1, 10, 8);
   private readonly sparkGeo = new THREE.BoxGeometry(14, 2.6, 2.6);
   private readonly ringGeo = new THREE.RingGeometry(0.76, 1.0, 24);
-  private readonly crateBoxGeo = new THREE.BoxGeometry(25, 25, 25);
-  private readonly shadowSquareGeo = new THREE.PlaneGeometry(34, 34);
+  private readonly shadowSquareGeo = new THREE.PlaneGeometry(36, 36);
 
   private readonly dummy = new THREE.Object3D();
 
@@ -259,7 +256,7 @@ export class ToyDioramaRenderer {
     );
     this.scene.add(this.worldGroup);
 
-    // Rich procedural PBR materials
+    // Light cool architectural PBR materials matching the cool stone maze!
     const rimPbr = createCeramicRimPBR();
     this.arenaRimMat = new THREE.MeshPhysicalMaterial({
       map: rimPbr.map,
@@ -273,10 +270,10 @@ export class ToyDioramaRenderer {
     });
 
     this.arenaChassisMat = new THREE.MeshStandardMaterial({
-      color: '#374151',
+      color: '#8D9DB2',
       roughnessMap: rimPbr.roughnessMap,
-      roughness: 0.62,
-      metalness: 0.16,
+      roughness: 0.58,
+      metalness: 0.14,
     });
 
     const wallPbr = createSolidWallPBR();
@@ -286,16 +283,16 @@ export class ToyDioramaRenderer {
       bumpScale: 1.8,
       roughnessMap: wallPbr.roughnessMap,
       roughness: 0.54,
-      metalness: 0.1,
-      clearcoat: 0.26,
-      clearcoatRoughness: 0.34,
+      metalness: 0.06,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.36,
     });
 
     this.solidPlinthMat = new THREE.MeshStandardMaterial({
-      color: '#252E3A',
+      color: '#95A5BA',
       roughnessMap: wallPbr.roughnessMap,
-      roughness: 0.65,
-      metalness: 0.16,
+      roughness: 0.62,
+      metalness: 0.1,
     });
 
     const metalPbr = createBrushedMetalCapPBR();
@@ -304,38 +301,39 @@ export class ToyDioramaRenderer {
       bumpMap: wallPbr.bumpMap,
       bumpScale: 1.2,
       roughnessMap: wallPbr.roughnessMap,
-      color: '#A8B5C4',
+      color: '#EEF3F8',
       roughness: 0.44,
-      metalness: 0.14,
-      clearcoat: 0.32,
-      clearcoatRoughness: 0.28,
+      metalness: 0.08,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.3,
     });
     this.solidCapMat = new THREE.MeshStandardMaterial({
       map: metalPbr.map,
       bumpMap: metalPbr.bumpMap,
       bumpScale: 0.85,
       roughnessMap: metalPbr.roughnessMap,
-      roughness: 0.34,
-      metalness: 0.38,
+      roughness: 0.36,
+      metalness: 0.28,
     });
 
-    const clayPalette: Array<[number, number, number]> = [
-      [186, 76, 36],
-      [201, 88, 44],
-      [162, 62, 28],
-      [190, 80, 38],
+    // 4 light cool stone-masonry brick shades in the SAME color family as solid walls!
+    const stoneBrickPalette: Array<[number, number, number]> = [
+      [212, 221, 232],
+      [194, 206, 220],
+      [224, 232, 241],
+      [182, 196, 212],
     ];
-    this.brickShades = clayPalette.map((rgb, idx) => {
-      const pbr = createClayBrickPBR(idx, rgb);
+    this.brickShades = stoneBrickPalette.map((rgb, idx) => {
+      const pbr = createStoneBrickPBR(idx, rgb);
       return new THREE.MeshPhysicalMaterial({
         map: pbr.map,
         bumpMap: pbr.bumpMap,
-        bumpScale: 2.2,
+        bumpScale: 2.4,
         roughnessMap: pbr.roughnessMap,
         roughness: 0.78,
         metalness: 0.02,
-        clearcoat: 0.1,
-        clearcoatRoughness: 0.62,
+        clearcoat: 0.08,
+        clearcoatRoughness: 0.65,
       });
     });
 
@@ -389,26 +387,6 @@ export class ToyDioramaRenderer {
       roughness: 0.24,
       metalness: 0.28,
     });
-    this.nitroCoreMat = new THREE.MeshStandardMaterial({
-      color: '#E0F2FE',
-      emissive: '#06B6D4',
-      emissiveIntensity: 4.2,
-      roughness: 0.15,
-      metalness: 0.1,
-    });
-    this.nitroCapMat = new THREE.MeshStandardMaterial({
-      map: metalPbr.map,
-      roughnessMap: metalPbr.roughnessMap,
-      color: '#334155',
-      roughness: 0.3,
-      metalness: 0.72,
-    });
-    this.nitroHaloMat = new THREE.MeshStandardMaterial({
-      color: '#E0F2FE',
-      emissive: '#06B6D4',
-      emissiveIntensity: 3.5,
-      roughness: 0.15,
-    });
 
     this.portalCyanVortexMat = new THREE.MeshBasicMaterial({
       map: createPortalVortexTexture('cyan'),
@@ -443,9 +421,9 @@ export class ToyDioramaRenderer {
       depthWrite: false,
     });
     this.exhaustNitroMat = new THREE.MeshBasicMaterial({
-      color: '#38BDF8',
+      color: '#F59E0B',
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.72,
       depthWrite: false,
     });
 
@@ -551,28 +529,17 @@ export class ToyDioramaRenderer {
       hullGeo: createTankHullGeometry(),
       paintRoughnessMap: createDiecastPaintRoughness(),
       rubberMat,
-      treadPadMat: this.solidPlinthMat,
+      treadPadMat: new THREE.MeshStandardMaterial({ color: '#2B3544', roughness: 0.74, metalness: 0.12 }),
       chromeMat,
       fragMat: this.fragMat,
       contactShadowMat: this.contactShadowMat,
     };
 
-    const crateSide = new THREE.MeshStandardMaterial({
-      map: rimPbr.map,
-      roughnessMap: rimPbr.roughnessMap,
-      color: '#F4EFE6',
-      roughness: 0.44,
-      metalness: 0.04,
+    this.pickupFactory = new PickupMeshFactory({
+      chromeMat,
+      contactShadowMat: this.contactShadowMat,
+      shadowSquareGeo: this.shadowSquareGeo,
     });
-    const weapons: Array<Exclude<WeaponType, 'normal'>> = ['laser', 'homing', 'gatling', 'frag', 'mine', 'shield'];
-    for (const w of weapons) {
-      const topMat = new THREE.MeshStandardMaterial({
-        map: createCrateIconTexture(w),
-        roughness: 0.34,
-        metalness: 0.04,
-      });
-      this.crateMats.set(w, [crateSide, crateSide, topMat, crateSide, crateSide, crateSide]);
-    }
 
     this.resize();
   }
@@ -816,12 +783,12 @@ export class ToyDioramaRenderer {
 
     const collectBrickWall = (x: number, z: number, cracked: boolean, vertical: boolean, seed: number) => {
       const rotY = vertical ? Math.PI / 2 : 0;
-      const coreScaleY = cracked ? 19 / 29 : 1;
-      pushMatrix(mortarMats, x, (29 * coreScaleY) * 0.5, z, rotY, 0, coreScaleY);
+      const coreScaleY = cracked ? 16 / 24.5 : 1;
+      pushMatrix(mortarMats, x, (24.5 * coreScaleY) * 0.5, z, rotY, 0, coreScaleY);
 
       const cosY = vertical ? 0 : 1;
       const sinY = vertical ? -1 : 0;
-      const rowHeights = [5.2, 15.2, 25.2];
+      const rowHeights = [5.0, 15.0, 25.0];
 
       for (let row = 0; row < rowHeights.length; row++) {
         const y = rowHeights[row]!;
@@ -941,53 +908,6 @@ export class ToyDioramaRenderer {
       addBatch(this.brickUnitGeo, this.brickShades[s]!, fullBricksByShade[s]!, true, true);
       addBatch(this.brickHalfGeo, this.brickShades[s]!, halfBricksByShade[s]!, true, true);
     }
-  }
-
-  /** Builds a sleek floating 3D pressurized Nitro Canister pickup! */
-  private buildNitroCanisterMesh(): THREE.Group {
-    const g = new THREE.Group();
-
-    const sh = new THREE.Mesh(this.shadowSquareGeo, this.contactShadowMat);
-    sh.rotation.x = -Math.PI / 2;
-    sh.position.y = 0.8;
-    g.add(sh);
-
-    const spinner = new THREE.Group();
-    spinner.name = 'spinner';
-    spinner.position.y = 17;
-    g.add(spinner);
-
-    const tilt = new THREE.Group();
-    tilt.rotation.z = 0.36;
-    spinner.add(tilt);
-
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 6.8, 16, 16), this.nitroCoreMat);
-    core.castShadow = true;
-    tilt.add(core);
-
-    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 4.2, 16), this.nitroCapMat);
-    capTop.position.y = 9.2;
-    capTop.castShadow = true;
-    tilt.add(capTop);
-
-    const capBot = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 4.2, 16), this.nitroCapMat);
-    capBot.position.y = -9.2;
-    capBot.castShadow = true;
-    tilt.add(capBot);
-
-    const valve = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 4.5, 10), this.tankAssets.chromeMat);
-    valve.position.y = 13.2;
-    tilt.add(valve);
-
-    const band = new THREE.Mesh(new THREE.TorusGeometry(7.2, 1.0, 8, 20), this.tankAssets.chromeMat);
-    band.rotation.x = Math.PI / 2;
-    tilt.add(band);
-
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(13.5, 1.25, 8, 28), this.nitroHaloMat);
-    halo.rotation.x = Math.PI / 2.2;
-    spinner.add(halo);
-
-    return g;
   }
 
   private getChunkMaterial(colorHex: string): THREE.MeshStandardMaterial {
@@ -1225,9 +1145,9 @@ export class ToyDioramaRenderer {
         this.spawnGlowBurst(ev.x2, ev.y2, col, 44, 0.2);
         this.spawnShockwaveRing(ev.x2, ev.y2, col, 38);
       } else if (ev.type === 'boost') {
-        this.spawnSparks(ev.x, ev.y, 1, 0, '#06B6D4', 12);
-        this.spawnGlowBurst(ev.x, ev.y, '#38BDF8', 46, 0.2);
-        this.spawnShockwaveRing(ev.x, ev.y, '#06B6D4', 42);
+        this.spawnSparks(ev.x, ev.y, 1, 0, '#FEF08A', 14);
+        this.spawnGlowBurst(ev.x, ev.y, '#FEF08A', 48, 0.22);
+        this.spawnShockwaveRing(ev.x, ev.y, '#FDE047', 46);
       }
     }
   }
@@ -1251,9 +1171,9 @@ export class ToyDioramaRenderer {
       this.bulletGoldMat,
       this.fragMat,
       this.homingMat,
-      this.nitroCoreMat,
       this.sparkMats['#FEF08A']!,
       this.ringMats['#FEF08A']!,
+      ...this.pickupFactory.getWarmupMaterials(),
     ];
     for (const m of mats) {
       const mesh = new THREE.Mesh(this.puffGeo, m);
@@ -1474,33 +1394,21 @@ export class ToyDioramaRenderer {
       }
     }
 
-    // Sync weapon crates
+    // Sync 3D weapon pickups (sculptural 3D shield, laser, rocket, gatling, bomb, mine — zero cubes!)
     const activeCrateIds = new Set<number>();
     for (const crate of state.crates) {
       activeCrateIds.add(crate.id);
       let g = this.crateMeshes.get(crate.id);
       if (!g) {
-        g = new THREE.Group();
-        const mats = this.crateMats.get(crate.weapon)!;
-        const box = new THREE.Mesh(this.crateBoxGeo, mats);
-        box.castShadow = true;
-        box.receiveShadow = true;
-        box.name = 'box';
-        g.add(box);
-
-        const sh = new THREE.Mesh(this.shadowSquareGeo, this.contactShadowMat);
-        sh.rotation.x = -Math.PI / 2;
-        sh.position.y = 0.8;
-        g.add(sh);
-
+        g = this.pickupFactory.buildWeaponPickup(crate.weapon);
         this.dynamicGroup.add(g);
         this.crateMeshes.set(crate.id, g);
       }
       g.position.set(crate.x, 0, crate.y);
-      const box = g.getObjectByName('box');
-      if (box) {
-        box.position.y = this.reducedMotion ? 15 : 16 + Math.sin(crate.bobPhase) * 3.8;
-        box.rotation.y = this.reducedMotion ? 0.35 : crate.bobPhase * 0.48;
+      const spinner = g.getObjectByName('spinner');
+      if (spinner) {
+        spinner.position.y = this.reducedMotion ? 19 : 19.5 + Math.sin(crate.bobPhase) * 3.8;
+        spinner.rotation.y = this.reducedMotion ? 0.35 : crate.bobPhase * 0.65;
       }
     }
     for (const [id, g] of this.crateMeshes) {
@@ -1510,21 +1418,21 @@ export class ToyDioramaRenderer {
       }
     }
 
-    // Sync collectible 3D Nitro Canisters
+    // Sync collectible 3D Turbo Lightning Boost pickups (⚡)
     const activeNitroIds = new Set<number>();
     for (const nitro of state.nitros) {
       activeNitroIds.add(nitro.id);
       let g = this.nitroMeshes.get(nitro.id);
       if (!g) {
-        g = this.buildNitroCanisterMesh();
+        g = this.pickupFactory.buildTurboBoostPickup();
         this.dynamicGroup.add(g);
         this.nitroMeshes.set(nitro.id, g);
       }
       g.position.set(nitro.x, 0, nitro.y);
       const spinner = g.getObjectByName('spinner');
       if (spinner) {
-        spinner.position.y = this.reducedMotion ? 17 : 18 + Math.sin(nitro.bobPhase) * 4.2;
-        spinner.rotation.y = this.reducedMotion ? 0.4 : nitro.bobPhase * 0.72;
+        spinner.position.y = this.reducedMotion ? 19 : 20 + Math.sin(nitro.bobPhase) * 4.0;
+        spinner.rotation.y = this.reducedMotion ? 0.4 : nitro.bobPhase * 0.8;
       }
     }
     for (const [id, g] of this.nitroMeshes) {

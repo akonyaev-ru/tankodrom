@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { DecalStyle, Maze, WeaponType } from '../sim/types';
+import type { DecalStyle, Maze } from '../sim/types';
 
 export interface PBRTextureSet {
   map: THREE.CanvasTexture;
@@ -7,7 +7,7 @@ export interface PBRTextureSet {
   roughnessMap: THREE.CanvasTexture;
 }
 
-// Fast deterministic 2D hash & value noise / fBm for authentic procedural stone, clay & metal PBR maps
+// Fast deterministic 2D hash & value noise / fBm for authentic procedural stone, masonry & metal PBR maps
 function hash2(ix: number, iy: number, seed: number): number {
   let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
   n = (n ^ (n >>> 13)) >>> 0;
@@ -64,8 +64,8 @@ function configureTex(tex: THREE.CanvasTexture, srgb: boolean, repeatX = 1, repe
 }
 
 /**
- * Architectural honed slate-concrete PBR set for solid maze walls:
- * multi-octave stone grain, recessed precision panel seam, hex fasteners & top-edge micro-wear.
+ * Light architectural cool-stone PBR set for solid maze walls:
+ * harmonizes cleanly with the cool slate-ice maze floor while keeping sharp sculptural panel relief.
  */
 export function createSolidWallPBR(): PBRTextureSet {
   const w = 512;
@@ -91,10 +91,10 @@ export function createSolidWallPBR(): PBRTextureSet {
 
   for (let y = 0; y < h; y++) {
     const v = y / (h - 1);
-    // Vertical architectural shading gradient (lighter chamfered shoulder -> grounded deep slate base)
-    const gradR = 96 * (1 - v) + 46 * v;
-    const gradG = 109 * (1 - v) + 56 * v;
-    const gradB = 126 * (1 - v) + 69 * v;
+    // Light cool architectural concrete/alabaster-slate gradient (bright shoulder -> grounded base)
+    const gradR = 220 * (1 - v) + 174 * v;
+    const gradG = 228 * (1 - v) + 186 * v;
+    const gradB = 238 * (1 - v) + 201 * v;
 
     for (let x = 0; x < w; x++) {
       const idx = (y * w + x) * 4;
@@ -102,22 +102,21 @@ export function createSolidWallPBR(): PBRTextureSet {
       const nFine = valueNoise2D(x * 0.24, y * 0.24, 91);
       const nMicro = hash2(x, y, 313);
 
-      // Edge wear highlight near top chamfer
-      const topWear = v < 0.08 ? (1 - v / 0.08) * (0.6 + nCoarse * 0.4) * 18 : 0;
-      const grain = (nCoarse - 0.5) * 20 + (nFine - 0.5) * 10 + (nMicro - 0.5) * 6;
+      const topWear = v < 0.08 ? (1 - v / 0.08) * (0.6 + nCoarse * 0.4) * 14 : 0;
+      const grain = (nCoarse - 0.5) * 16 + (nFine - 0.5) * 8 + (nMicro - 0.5) * 5;
 
       mapImg.data[idx] = clampByte(gradR + grain + topWear);
       mapImg.data[idx + 1] = clampByte(gradG + grain + topWear);
       mapImg.data[idx + 2] = clampByte(gradB + grain + topWear);
       mapImg.data[idx + 3] = 255;
 
-      const bVal = clampByte(132 + (nCoarse - 0.5) * 46 + (nFine - 0.5) * 26);
+      const bVal = clampByte(132 + (nCoarse - 0.5) * 44 + (nFine - 0.5) * 24);
       bumpImg.data[idx] = bVal;
       bumpImg.data[idx + 1] = bVal;
       bumpImg.data[idx + 2] = bVal;
       bumpImg.data[idx + 3] = 255;
 
-      const rVal = clampByte(118 + (nCoarse - 0.5) * 52 + v * 28 - topWear * 1.4);
+      const rVal = clampByte(126 + (nCoarse - 0.5) * 48 + v * 26 - topWear * 1.2);
       roughImg.data[idx] = rVal;
       roughImg.data[idx + 1] = rVal;
       roughImg.data[idx + 2] = rVal;
@@ -129,7 +128,6 @@ export function createSolidWallPBR(): PBRTextureSet {
   gBump.putImageData(bumpImg, 0, 0);
   gRough.putImageData(roughImg, 0, 0);
 
-  // Recessed precision architectural panel + chamfered highlight + subtle center rib
   const drawPanel = (ctx: CanvasRenderingContext2D, stroke: string, lw: number, ox = 0, oy = 0) => {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = lw;
@@ -138,21 +136,21 @@ export function createSolidWallPBR(): PBRTextureSet {
     ctx.stroke();
   };
 
-  drawPanel(gMap, 'rgba(18, 24, 34, 0.45)', 5);
-  drawPanel(gMap, 'rgba(218, 232, 248, 0.22)', 2.5, 2, 2);
-  drawPanel(gBump, '#222222', 7);
-  drawPanel(gBump, '#EAEAEA', 2, 3, 3);
+  drawPanel(gMap, 'rgba(71, 85, 105, 0.32)', 4.5);
+  drawPanel(gMap, 'rgba(255, 255, 255, 0.55)', 2.5, 2, 2);
+  drawPanel(gBump, '#303030', 6);
+  drawPanel(gBump, '#EFEFEF', 2, 3, 3);
   drawPanel(gRough, '#D8D8D8', 6);
 
   // Subtle vertical structural seam + 4 recessed corner rivets
-  gMap.strokeStyle = 'rgba(18, 24, 34, 0.22)';
+  gMap.strokeStyle = 'rgba(71, 85, 105, 0.18)';
   gMap.lineWidth = 2;
   gMap.beginPath();
   gMap.moveTo(w * 0.5, 38);
   gMap.lineTo(w * 0.5, h - 42);
   gMap.stroke();
 
-  gBump.strokeStyle = '#3A3A3A';
+  gBump.strokeStyle = '#4A4A4A';
   gBump.lineWidth = 3;
   gBump.beginPath();
   gBump.moveTo(w * 0.5, 38);
@@ -166,16 +164,16 @@ export function createSolidWallPBR(): PBRTextureSet {
     [w - 46, h - 60],
   ];
   for (const [bx, by] of bolts) {
-    gMap.fillStyle = 'rgba(20, 26, 36, 0.52)';
+    gMap.fillStyle = 'rgba(71, 85, 105, 0.42)';
     gMap.beginPath();
-    gMap.arc(bx, by, 5.5, 0, Math.PI * 2);
+    gMap.arc(bx, by, 5.2, 0, Math.PI * 2);
     gMap.fill();
-    gMap.fillStyle = 'rgba(215, 228, 242, 0.35)';
+    gMap.fillStyle = 'rgba(255, 255, 255, 0.6)';
     gMap.beginPath();
     gMap.arc(bx - 1.2, by - 1.2, 2.2, 0, Math.PI * 2);
     gMap.fill();
 
-    gBump.fillStyle = '#181818';
+    gBump.fillStyle = '#222222';
     gBump.beginPath();
     gBump.arc(bx, by, 6, 0, Math.PI * 2);
     gBump.fill();
@@ -189,7 +187,7 @@ export function createSolidWallPBR(): PBRTextureSet {
 }
 
 /**
- * Fine brushed anodized steel PBR set for wall caps, corner rivets & mechanical trim.
+ * Fine brushed cool silver-aluminum PBR set for light wall top caps & mechanical trim.
  */
 export function createBrushedMetalCapPBR(): PBRTextureSet {
   const size = 256;
@@ -213,15 +211,15 @@ export function createBrushedMetalCapPBR(): PBRTextureSet {
   const roughImg = gRough.createImageData(size, size);
 
   for (let y = 0; y < size; y++) {
-    const streakBase = (hash2(0, y, 701) - 0.5) * 18;
+    const streakBase = (hash2(0, y, 701) - 0.5) * 14;
     for (let x = 0; x < size; x++) {
       const idx = (y * size + x) * 4;
-      const fine = (valueNoise2D(x * 0.04, y * 0.85, 709) - 0.5) * 20;
+      const fine = (valueNoise2D(x * 0.04, y * 0.85, 709) - 0.5) * 16;
       const brush = streakBase * 0.55 + fine;
 
-      mapImg.data[idx] = clampByte(134 + brush);
-      mapImg.data[idx + 1] = clampByte(146 + brush);
-      mapImg.data[idx + 2] = clampByte(162 + brush);
+      mapImg.data[idx] = clampByte(226 + brush);
+      mapImg.data[idx + 1] = clampByte(233 + brush);
+      mapImg.data[idx + 2] = clampByte(242 + brush);
       mapImg.data[idx + 3] = 255;
 
       const b = clampByte(128 + brush * 1.9);
@@ -230,7 +228,7 @@ export function createBrushedMetalCapPBR(): PBRTextureSet {
       bumpImg.data[idx + 2] = b;
       bumpImg.data[idx + 3] = 255;
 
-      const r = clampByte(86 - brush * 1.2);
+      const r = clampByte(96 - brush * 1.2);
       roughImg.data[idx] = r;
       roughImg.data[idx + 1] = r;
       roughImg.data[idx + 2] = r;
@@ -250,10 +248,11 @@ export function createBrushedMetalCapPBR(): PBRTextureSet {
 }
 
 /**
- * Tactile fired-clay terracotta PBR set for individual 3D bricks:
- * porous kiln pitting, warm clay mottling, toasted edges & matte mineral roughness.
+ * Tactile light cool stone-masonry brick PBR set (in the SAME light cool palette as solid walls!):
+ * dark beveled perimeter edge + porous stone grain + subtle hairline fissure so brick walls
+ * are unmistakably readable as destructible brickwork while matching the wall palette!
  */
-export function createClayBrickPBR(seedOffset: number, baseRgb: [number, number, number]): PBRTextureSet {
+export function createStoneBrickPBR(seedOffset: number, baseRgb: [number, number, number]): PBRTextureSet {
   const w = 256;
   const h = 128;
   const cMap = document.createElement('canvas');
@@ -280,26 +279,27 @@ export function createClayBrickPBR(seedOffset: number, baseRgb: [number, number,
     for (let x = 0; x < w; x++) {
       const idx = (y * w + x) * 4;
       const nx = Math.abs((x / (w - 1)) * 2 - 1);
-      const edgeDark = Math.pow(Math.max(nx, ny), 4) * 26;
+      // Pronounced crisp masonry edge shading makes each individual 3D brick pop clearly!
+      const edgeDark = Math.pow(Math.max(nx, ny), 3.4) * 44;
 
-      const mottle = fbm2D(x * 0.045, y * 0.055, 200 + seedOffset * 41, 4);
-      const grit = valueNoise2D(x * 0.35, y * 0.35, 311 + seedOffset * 23);
-      const pore = hash2(x >> 1, y >> 1, 521 + seedOffset * 17) < 0.045 ? -28 : 0;
+      const mottle = fbm2D(x * 0.05, y * 0.06, 200 + seedOffset * 41, 4);
+      const grit = valueNoise2D(x * 0.36, y * 0.36, 311 + seedOffset * 23);
+      const pore = hash2(x >> 1, y >> 1, 521 + seedOffset * 17) < 0.055 ? -26 : 0;
 
-      const delta = (mottle - 0.5) * 40 + (grit - 0.5) * 18 + pore - edgeDark;
+      const delta = (mottle - 0.5) * 32 + (grit - 0.5) * 16 + pore - edgeDark;
 
       mapImg.data[idx] = clampByte(baseRgb[0] + delta);
-      mapImg.data[idx + 1] = clampByte(baseRgb[1] + delta * 0.62);
-      mapImg.data[idx + 2] = clampByte(baseRgb[2] + delta * 0.4);
+      mapImg.data[idx + 1] = clampByte(baseRgb[1] + delta * 0.96);
+      mapImg.data[idx + 2] = clampByte(baseRgb[2] + delta * 0.9);
       mapImg.data[idx + 3] = 255;
 
-      const b = clampByte(138 + (mottle - 0.5) * 55 + (grit - 0.5) * 42 + pore * 2.2 - edgeDark * 1.1);
+      const b = clampByte(142 + (mottle - 0.5) * 58 + (grit - 0.5) * 42 + pore * 2.2 - edgeDark * 1.4);
       bumpImg.data[idx] = b;
       bumpImg.data[idx + 1] = b;
       bumpImg.data[idx + 2] = b;
       bumpImg.data[idx + 3] = 255;
 
-      const r = clampByte(168 + (1 - mottle) * 42 - pore * 1.1);
+      const r = clampByte(174 + (1 - mottle) * 44 - pore * 1.1);
       roughImg.data[idx] = r;
       roughImg.data[idx + 1] = r;
       roughImg.data[idx + 2] = r;
@@ -311,6 +311,11 @@ export function createClayBrickPBR(seedOffset: number, baseRgb: [number, number,
   gBump.putImageData(bumpImg, 0, 0);
   gRough.putImageData(roughImg, 0, 0);
 
+  // Subtle carved masonry bevel outline on the face for crisp top-down brick recognition
+  gMap.strokeStyle = 'rgba(51, 65, 85, 0.32)';
+  gMap.lineWidth = 4;
+  gMap.strokeRect(4, 4, w - 8, h - 8);
+
   return {
     map: configureTex(new THREE.CanvasTexture(cMap), true),
     bumpMap: configureTex(new THREE.CanvasTexture(cBump), false),
@@ -319,7 +324,8 @@ export function createClayBrickPBR(seedOffset: number, baseRgb: [number, number,
 }
 
 /**
- * Coarse sandy mortar PBR texture for the recessed brick wall core.
+ * Contrasting cool slate-grey mortar PBR texture so recessed brick seams stand out sharply
+ * against the light cool bricks!
  */
 export function createMortarPBR(): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
   const size = 256;
@@ -340,12 +346,13 @@ export function createMortarPBR(): { map: THREE.CanvasTexture; bumpMap: THREE.Ca
     for (let x = 0; x < size; x++) {
       const idx = (y * size + x) * 4;
       const sand = fbm2D(x * 0.16, y * 0.16, 811, 3);
-      const spec = (hash2(x, y, 829) - 0.5) * 26;
-      const d = (sand - 0.5) * 28 + spec;
+      const spec = (hash2(x, y, 829) - 0.5) * 24;
+      const d = (sand - 0.5) * 26 + spec;
 
-      mapImg.data[idx] = clampByte(74 + d);
-      mapImg.data[idx + 1] = clampByte(50 + d * 0.78);
-      mapImg.data[idx + 2] = clampByte(38 + d * 0.65);
+      // Deep cool slate mortar makes every brick seam clearly legible from above!
+      mapImg.data[idx] = clampByte(76 + d);
+      mapImg.data[idx + 1] = clampByte(90 + d);
+      mapImg.data[idx + 2] = clampByte(108 + d);
       mapImg.data[idx + 3] = 255;
 
       const b = clampByte(128 + d * 2.4);
@@ -366,7 +373,7 @@ export function createMortarPBR(): { map: THREE.CanvasTexture; bumpMap: THREE.Ca
 }
 
 /**
- * Fine architectural honed-ceramic stone PBR set for the arena outer bumper frame.
+ * Light cool honed architectural stone PBR set for the arena outer bumper frame.
  */
 export function createCeramicRimPBR(): PBRTextureSet {
   const size = 256;
@@ -394,12 +401,12 @@ export function createCeramicRimPBR(): PBRTextureSet {
       const idx = (y * size + x) * 4;
       const stone = fbm2D(x * 0.05, y * 0.05, 907, 4);
       const grain = (hash2(x, y, 919) - 0.5) * 7;
-      const fleck = hash2(x >> 1, y >> 1, 937) < 0.014 ? -18 : 0;
+      const fleck = hash2(x >> 1, y >> 1, 937) < 0.014 ? -16 : 0;
       const d = (stone - 0.5) * 14 + grain + fleck;
 
-      mapImg.data[idx] = clampByte(234 + d);
-      mapImg.data[idx + 1] = clampByte(227 + d);
-      mapImg.data[idx + 2] = clampByte(214 + d);
+      mapImg.data[idx] = clampByte(226 + d);
+      mapImg.data[idx + 1] = clampByte(233 + d);
+      mapImg.data[idx + 2] = clampByte(241 + d);
       mapImg.data[idx + 3] = 255;
 
       const b = clampByte(130 + (stone - 0.5) * 30 + fleck * 1.6);
@@ -408,7 +415,7 @@ export function createCeramicRimPBR(): PBRTextureSet {
       bumpImg.data[idx + 2] = b;
       bumpImg.data[idx + 3] = 255;
 
-      const r = clampByte(108 + (1 - stone) * 36);
+      const r = clampByte(112 + (1 - stone) * 36);
       roughImg.data[idx] = r;
       roughImg.data[idx + 1] = r;
       roughImg.data[idx + 2] = r;
@@ -518,117 +525,19 @@ export function createPortalVortexTexture(color: 'cyan' | 'magenta'): THREE.Canv
   return tex;
 }
 
-/** Soft elliptical contact shadow baked under tanks, crates, and nitro canisters. */
+/** Soft elliptical contact shadow baked under tanks and 3D pickups. */
 export function createContactShadowTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 128;
   const g = c.getContext('2d')!;
   const grad = g.createRadialGradient(64, 64, 14, 64, 64, 60);
-  grad.addColorStop(0, 'rgba(15, 23, 42, 0.42)');
-  grad.addColorStop(0.58, 'rgba(15, 23, 42, 0.18)');
+  grad.addColorStop(0, 'rgba(15, 23, 42, 0.38)');
+  grad.addColorStop(0.58, 'rgba(15, 23, 42, 0.16)');
   grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
-}
-
-/** Clean studio weapon crate top icon texture. */
-export function createCrateIconTexture(weapon: Exclude<WeaponType, 'normal'>): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const g = c.getContext('2d')!;
-
-  g.fillStyle = '#F7F4EE';
-  g.fillRect(0, 0, 256, 256);
-
-  const colors: Record<Exclude<WeaponType, 'normal'>, string> = {
-    laser: '#DC2626',
-    homing: '#EA580C',
-    gatling: '#CA8A04',
-    frag: '#E11D48',
-    mine: '#334155',
-    shield: '#0284C7',
-  };
-  const col = colors[weapon];
-
-  g.strokeStyle = col;
-  g.lineWidth = 14;
-  g.strokeRect(18, 18, 220, 220);
-
-  g.fillStyle = col;
-  g.strokeStyle = col;
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-
-  if (weapon === 'laser') {
-    g.lineWidth = 16;
-    g.beginPath();
-    g.moveTo(48, 198);
-    g.lineTo(132, 74);
-    g.lineTo(208, 152);
-    g.stroke();
-    g.beginPath();
-    g.arc(132, 74, 18, 0, Math.PI * 2);
-    g.fill();
-  } else if (weapon === 'homing') {
-    g.beginPath();
-    g.moveTo(192, 64);
-    g.lineTo(148, 168);
-    g.lineTo(118, 138);
-    g.lineTo(88, 108);
-    g.closePath();
-    g.fill();
-    g.lineWidth = 12;
-    g.beginPath();
-    g.moveTo(64, 192);
-    g.lineTo(106, 150);
-    g.stroke();
-  } else if (weapon === 'gatling') {
-    for (const off of [-42, 0, 42]) {
-      g.beginPath();
-      g.roundRect(128 + off - 14, 62, 28, 132, 14);
-      g.fill();
-    }
-  } else if (weapon === 'frag') {
-    g.beginPath();
-    g.arc(128, 142, 50, 0, Math.PI * 2);
-    g.fill();
-    g.lineWidth = 14;
-    g.beginPath();
-    g.moveTo(128, 92);
-    g.quadraticCurveTo(146, 56, 178, 62);
-    g.stroke();
-  } else if (weapon === 'mine') {
-    g.beginPath();
-    g.arc(128, 128, 48, 0, Math.PI * 2);
-    g.fill();
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      g.lineWidth = 12;
-      g.beginPath();
-      g.moveTo(128 + Math.cos(a) * 44, 128 + Math.sin(a) * 44);
-      g.lineTo(128 + Math.cos(a) * 76, 128 + Math.sin(a) * 76);
-      g.stroke();
-    }
-    g.fillStyle = '#EF4444';
-    g.beginPath();
-    g.arc(128, 128, 18, 0, Math.PI * 2);
-    g.fill();
-  } else if (weapon === 'shield') {
-    g.beginPath();
-    g.moveTo(128, 52);
-    g.lineTo(192, 78);
-    g.lineTo(186, 140);
-    g.quadraticCurveTo(176, 188, 128, 208);
-    g.quadraticCurveTo(80, 188, 70, 140);
-    g.lineTo(64, 78);
-    g.closePath();
-    g.fill();
-  }
-
-  return configureTex(new THREE.CanvasTexture(c), true);
 }
 
 /** Crisp hull decal sticker texture. */
@@ -688,7 +597,7 @@ export function createTankDecalTexture(decal: DecalStyle, accentHex: string): TH
 let cachedStoneGrain: HTMLCanvasElement | null = null;
 let cachedStoneRough: HTMLCanvasElement | null = null;
 
-function getSharedStoneGrainTiles(): { grain: HTMLCanvasElement; rough: HTMLCanvasElement } {
+function getSharedCoolStoneTiles(): { grain: HTMLCanvasElement; rough: HTMLCanvasElement } {
   if (cachedStoneGrain && cachedStoneRough) {
     return { grain: cachedStoneGrain, rough: cachedStoneRough };
   }
@@ -715,15 +624,16 @@ function getSharedStoneGrainTiles(): { grain: HTMLCanvasElement; rough: HTMLCanv
 
       const vein = fbm2D(sx * 2.2 + 12, sy * 2.2 + 7, 101, 4);
       const micro = valueNoise2D(x * 0.25, y * 0.25, 211);
-      const speck = hash2(x >> 1, y >> 1, 307) < 0.016 ? -24 : 0;
-      const d = (vein - 0.5) * 18 + (micro - 0.5) * 10 + speck;
+      const speck = hash2(x >> 1, y >> 1, 307) < 0.016 ? -22 : 0;
+      const d = (vein - 0.5) * 18 + (micro - 0.5) * 9 + speck;
 
-      grainImg.data[idx] = clampByte(241 + d);
-      grainImg.data[idx + 1] = clampByte(235 + d);
-      grainImg.data[idx + 2] = clampByte(224 + d);
+      // Cool architectural blue-grey honed stone (Nordic misty slate)
+      grainImg.data[idx] = clampByte(212 + d);
+      grainImg.data[idx + 1] = clampByte(223 + d);
+      grainImg.data[idx + 2] = clampByte(235 + d);
       grainImg.data[idx + 3] = 255;
 
-      const rv = clampByte(152 + (0.5 - vein) * 58 + (micro - 0.5) * 22);
+      const rv = clampByte(150 + (0.5 - vein) * 56 + (micro - 0.5) * 22);
       rTileImg.data[idx] = rv;
       rTileImg.data[idx + 1] = rv;
       rTileImg.data[idx + 2] = rv;
@@ -738,10 +648,10 @@ function getSharedStoneGrainTiles(): { grain: HTMLCanvasElement; rough: HTMLCanv
 }
 
 /**
- * High-resolution tactile honed travertine/limestone arena floor surface:
- * - Full PBR set (`texture` albedo + `bumpMap` + `roughnessMap`)
- * - Cached fBm mineral grain (instant round transitions)
- * - Batched decal GPU upload with generateMipmaps=false (zero frame hitches during 4P driving!)
+ * High-resolution tactile cool architectural slate-stone arena floor:
+ * - Cool pale misty-blue stone pavers with full PBR (`texture` + `bumpMap` + `roughnessMap`)
+ * - Crisp cool contact AO underneath light walls so walls read with clean architectural relief
+ * - Batched decal GPU uploads (generateMipmaps=false) for zero-stutter 4P driving
  */
 export class FloorDecalSurface {
   public readonly canvas: HTMLCanvasElement;
@@ -794,7 +704,6 @@ export class FloorDecalSurface {
 
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
-    // Disable mipmaps on dynamically stamped floor texture so tread uploads don't stall GPU!
     this.texture.generateMipmaps = false;
     this.texture.minFilter = THREE.LinearFilter;
     this.texture.magFilter = THREE.LinearFilter;
@@ -815,14 +724,14 @@ export class FloorDecalSurface {
     const gBump = cBump.getContext('2d')!;
     const gRough = cRough.getContext('2d')!;
 
-    const { grain: cGrain, rough: cRoughTile } = getSharedStoneGrainTiles();
+    const { grain: cGrain, rough: cRoughTile } = getSharedCoolStoneTiles();
 
-    // Fill grout base
-    gBase.fillStyle = '#C9BFA9';
+    // Cool slate grout base
+    gBase.fillStyle = '#AEBCCF';
     gBase.fillRect(0, 0, w, h);
-    gBump.fillStyle = '#3A3A3A';
+    gBump.fillStyle = '#383838';
     gBump.fillRect(0, 0, w, h);
-    gRough.fillStyle = '#EBEBEB';
+    gRough.fillStyle = '#EAEAEA';
     gRough.fillRect(0, 0, w, h);
 
     const patStone = gBase.createPattern(cGrain, 'repeat')!;
@@ -836,21 +745,20 @@ export class FloorDecalSurface {
     const thFull = ch * 0.5;
 
     const tintPalette = [
-      'rgba(255, 252, 245, 0.22)',
-      'rgba(218, 206, 186, 0.16)',
-      'rgba(248, 242, 232, 0.14)',
-      'rgba(206, 194, 174, 0.2)',
+      'rgba(240, 247, 255, 0.24)',
+      'rgba(182, 198, 218, 0.16)',
+      'rgba(226, 238, 250, 0.18)',
+      'rgba(170, 188, 210, 0.2)',
     ];
 
     for (let r = 0; r < subRows; r++) {
       for (let c = 0; c < subCols; c++) {
-        const tx = c * twFull + 2;
-        const ty = r * thFull + 2;
-        const tw = twFull - 4;
-        const th = thFull - 4;
-        const rad = 5.5;
+        const tx = c * twFull + 1.8;
+        const ty = r * thFull + 1.8;
+        const tw = twFull - 3.6;
+        const th = thFull - 3.6;
+        const rad = 5;
 
-        // Textured stone paver fill with random offset per tile
         gBase.save();
         gBase.beginPath();
         gBase.roundRect(tx, ty, tw, th, rad);
@@ -862,29 +770,25 @@ export class FloorDecalSurface {
         gBase.fillRect(tx - ox, ty - oy, tw, th);
         gBase.restore();
 
-        // Subtle per-paver natural mineral tone variation
         gBase.fillStyle = tintPalette[(r * 7 + c * 11 + (r ^ c)) % tintPalette.length]!;
         gBase.beginPath();
         gBase.roundRect(tx, ty, tw, th, rad);
         gBase.fill();
 
-        // Crisp top-left chamfer catchlight + bottom-right micro-shadow
-        gBase.strokeStyle = 'rgba(255, 254, 250, 0.62)';
-        gBase.lineWidth = 1.4;
+        gBase.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+        gBase.lineWidth = 1.2;
         gBase.beginPath();
-        gBase.roundRect(tx + 1, ty + 1, tw - 2, th - 2, rad - 0.5);
+        gBase.roundRect(tx + 0.8, ty + 0.8, tw - 1.6, th - 1.6, rad - 0.5);
         gBase.stroke();
 
-        // Matching bump map (elevated stone paver, recessed grout channel)
         gBump.fillStyle = '#D8D8D8';
         gBump.beginPath();
         gBump.roundRect(tx, ty, tw, th, rad);
         gBump.fill();
         gBump.strokeStyle = '#9E9E9E';
-        gBump.lineWidth = 2;
+        gBump.lineWidth = 1.8;
         gBump.stroke();
 
-        // Matching roughness map (satin honed stone on tiles, matte rough grout in seams)
         gRough.save();
         gRough.beginPath();
         gRough.roundRect(tx, ty, tw, th, rad);
@@ -907,12 +811,11 @@ export class FloorDecalSurface {
     const w = this.canvas.width;
     const h = this.canvas.height;
 
-    // 1. Copy pre-baked high-res limestone pavers
     g.drawImage(this.baseStoneCanvas, 0, 0);
 
-    // 2. Soft recessed perimeter ambient occlusion along all 4 outer rails
-    const ao = 48;
-    const aoCol = 'rgba(42, 34, 24, 0.28)';
+    // Cool architectural ambient occlusion along outer bumper rails
+    const ao = 46;
+    const aoCol = 'rgba(28, 42, 62, 0.28)';
     const edges: Array<[number, number, number, number, number, number, number, number]> = [
       [0, 0, 0, ao, 0, 0, w, ao],
       [0, 0, ao, 0, 0, 0, ao, h],
@@ -927,22 +830,22 @@ export class FloorDecalSurface {
       g.fillRect(rx, ry, rw, rh);
     }
 
-    // 3. Baked soft contact Ambient Occlusion directly underneath every active interior wall
+    // Crisp cool contact AO underneath every interior light wall so walls separate cleanly from the floor!
     if (maze) {
       const px = this.pxPerUnit;
       const cs = this.cellSize * px;
       g.save();
       g.lineCap = 'round';
       const drawWallAO = (x1: number, y1: number, x2: number, y2: number) => {
-        g.strokeStyle = 'rgba(34, 26, 18, 0.2)';
-        g.lineWidth = 46;
+        g.strokeStyle = 'rgba(24, 38, 58, 0.2)';
+        g.lineWidth = 44;
         g.beginPath();
         g.moveTo(x1, y1);
         g.lineTo(x2, y2);
         g.stroke();
 
-        g.strokeStyle = 'rgba(26, 20, 14, 0.36)';
-        g.lineWidth = 26;
+        g.strokeStyle = 'rgba(18, 30, 48, 0.36)';
+        g.lineWidth = 24;
         g.beginPath();
         g.moveTo(x1, y1);
         g.lineTo(x2, y2);
@@ -968,7 +871,6 @@ export class FloorDecalSurface {
       g.restore();
     }
 
-    // 4. Composite persistent rubber tread tracks & blast scorches on top
     g.drawImage(this.decalCanvas, 0, 0);
     this.texture.needsUpdate = true;
     this.dirty = false;
@@ -977,7 +879,7 @@ export class FloorDecalSurface {
   public stampTread(x: number, y: number, angle: number): void {
     const px = x * this.pxPerUnit;
     const py = y * this.pxPerUnit;
-    const col = 'rgba(84, 72, 56, 0.24)';
+    const col = 'rgba(48, 62, 82, 0.22)';
 
     for (const ctx of [this.decalCtx, this.ctx]) {
       ctx.save();
@@ -997,9 +899,9 @@ export class FloorDecalSurface {
     const r = radius * this.pxPerUnit;
     for (const ctx of [this.decalCtx, this.ctx]) {
       const grad = ctx.createRadialGradient(px, py, r * 0.08, px, py, r);
-      grad.addColorStop(0, 'rgba(22, 18, 14, 0.56)');
-      grad.addColorStop(0.5, 'rgba(54, 42, 32, 0.25)');
-      grad.addColorStop(1, 'rgba(54, 42, 32, 0)');
+      grad.addColorStop(0, 'rgba(20, 26, 36, 0.54)');
+      grad.addColorStop(0.5, 'rgba(44, 54, 68, 0.24)');
+      grad.addColorStop(1, 'rgba(44, 54, 68, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
@@ -1008,7 +910,6 @@ export class FloorDecalSurface {
     this.dirty = true;
   }
 
-  /** Throttled GPU upload so 4 moving tanks batch into at most ~12 texture uploads/sec instead of 60+. */
   public flushIfDirty(dt: number): void {
     if (this.uploadCooldown > 0) {
       this.uploadCooldown -= dt;

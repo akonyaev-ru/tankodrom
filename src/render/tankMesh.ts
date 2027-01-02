@@ -194,20 +194,20 @@ export function buildTankMesh(
     bodyTiltGroup.add(pipe);
   }
 
-  // Twin Nitro Afterburner flames (flare out of exhaust pipes when boostTimer > 0!)
+  // Twin Turbo Afterburner flames (vivid golden-amber outer + white-hot core when boosted!)
   const nitroFlames = new THREE.Group();
   const outerFlameMat = new THREE.MeshStandardMaterial({
-    color: '#38BDF8',
-    emissive: '#06B6D4',
-    emissiveIntensity: 4.2,
+    color: '#FACC15',
+    emissive: '#F59E0B',
+    emissiveIntensity: 4.4,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.92,
     roughness: 0.2,
   });
   const innerFlameMat = new THREE.MeshStandardMaterial({
-    color: '#F0F9FF',
-    emissive: '#BAE6FD',
-    emissiveIntensity: 5.0,
+    color: '#FEFCE8',
+    emissive: '#FEF08A',
+    emissiveIntensity: 5.2,
     roughness: 0.1,
   });
   for (const ez of [-6.4, 6.4]) {
