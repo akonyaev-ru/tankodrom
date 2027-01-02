@@ -11,7 +11,7 @@
     <title>Танчики в лабиринте</title>
     <meta
       name="description"
-      content="Настольные 2.5D «Танчики в лабиринте» на 2–4 игроков за одним ПК с честными рикошетами, 3D-кирпичными стенами, порталами, 3D-бонусами, 3D-гаражом скинов и геймпадами."
+      content="Настольные 2.5D «Танчики в лабиринте» на 2–4 игроков за одним ПК с реальными модульными 3D-танками, честными рикошетами, 3D-бонусами, 3D-гаражом и интерфейсом в стиле Apple Liquid Glass."
     />
   </head>
   <body>
@@ -19,131 +19,130 @@
       <!-- Pure White Studio 2.5D WebGL Arena -->
       <div id="stage" class="stage" aria-label="Игровая арена Танчики в лабиринте"></div>
 
-      <!-- Minimal Light Studio Top Bar -->
+      <!-- Apple Liquid Glass Top HUD -->
       <header class="hud-top">
-        <div id="scoreBar" class="score-bar" aria-live="polite" aria-atomic="true"></div>
-        <div class="hud-toolbar" role="toolbar" aria-label="Управление игрой">
-          <button type="button" id="btnMute" class="ui-icon-btn" aria-label="Звук" aria-pressed="false">
+        <div id="scoreBar" class="glass-surface score-bar" aria-live="polite" aria-atomic="true"></div>
+        <div class="glass-surface hud-toolbar" role="toolbar" aria-label="Управление игрой">
+          <button type="button" id="btnMute" class="glass-tool-icon" aria-label="Звук" aria-pressed="false">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <path id="soundWaves" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"></path>
             </svg>
           </button>
-          <button type="button" id="btnOpenGarageHud" class="ui-toolbar-btn">Гараж</button>
-          <button type="button" id="btnPause" class="ui-toolbar-btn">Меню</button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button type="button" id="btnOpenGarageHud" class="glass-tool-btn">Гараж</button>
+          <button type="button" id="btnPause" class="glass-tool-btn">Меню</button>
         </div>
       </header>
 
-      <!-- Round / Countdown Banner -->
+      <!-- Smoked Apple Glass Center Banner -->
       <div id="centerBanner" class="center-banner" aria-live="polite" hidden></div>
 
-      <!-- Bottom Minimal Player Status Strip -->
+      <!-- Bottom Apple Liquid Glass Dock -->
       <footer class="hud-bottom">
         <div id="playerStatusRow" class="player-status-row"></div>
         <div class="hud-meta">
-          <span id="seedBadge" class="meta-tag tabular-nums">Раунд 1</span>
-          <span id="gamepadBadge" class="meta-tag" hidden>Геймпад</span>
+          <span id="seedBadge" class="glass-surface meta-pill tabular-nums">Раунд 1</span>
+          <span id="gamepadBadge" class="glass-surface meta-pill" hidden>Геймпад</span>
         </div>
       </footer>
 
-      <!-- Start / Pause Studio Menu -->
+      <!-- Apple Liquid Glass Lobby / Pause Menu -->
       <section id="lobbyOverlay" class="overlay" aria-labelledby="lobbyTitle">
-        <div class="sheet">
+        <div class="glass-sheet sheet">
           <div class="sheet-header">
             <div>
+              <span class="sheet-eyebrow">Локальный мультиплеер · 2–4 игрока</span>
               <h1 id="lobbyTitle" class="sheet-title">Танчики в лабиринте</h1>
-              <p class="sheet-sub">Локальные бои в лабиринте на 2–4 игроков за одним экраном</p>
             </div>
-            <button type="button" id="btnResumeMatch" class="ui-btn ui-btn--ghost" hidden>
+            <button type="button" id="btnResumeMatch" class="glass-btn glass-btn--subtle" hidden>
               Продолжить
             </button>
           </div>
 
-          <div class="segmented" role="tablist" aria-label="Количество игроков">
-            <button type="button" role="tab" class="segmented-btn" data-players="2" aria-selected="true">2 игрока</button>
-            <button type="button" role="tab" class="segmented-btn" data-players="3" aria-selected="false">3 игрока</button>
-            <button type="button" role="tab" class="segmented-btn" data-players="4" aria-selected="false">4 игрока</button>
+          <div class="apple-segmented" role="tablist" aria-label="Количество игроков">
+            <button type="button" role="tab" class="apple-seg-btn" data-players="2" aria-selected="true">2 игрока</button>
+            <button type="button" role="tab" class="apple-seg-btn" data-players="3" aria-selected="false">3 игрока</button>
+            <button type="button" role="tab" class="apple-seg-btn" data-players="4" aria-selected="false">4 игрока</button>
           </div>
 
           <div class="sheet-grid">
-            <div class="panel">
-              <h2 class="panel-heading">Управление</h2>
+            <div class="glass-inset panel">
+              <h2 class="panel-heading">Игроки и управление</h2>
               <div id="playersSetupList" class="players-setup"></div>
             </div>
 
-            <div class="panel">
-              <h2 class="panel-heading">Параметры матча</h2>
+            <div class="glass-inset panel">
+              <h2 class="panel-heading">Настройки арены</h2>
               <div class="field-row">
                 <label for="winScoreSelect" class="field-label">Побед в матче</label>
-                <select id="winScoreSelect" class="ui-select">
+                <select id="winScoreSelect" class="glass-select">
                   <option value="3">До 3 побед</option>
                   <option value="5">До 5 побед</option>
                   <option value="7">До 7 побед</option>
                   <option value="0">Без лимита</option>
                 </select>
               </div>
-              <div class="checks-list">
-                <label class="ui-check">
-                  <input type="checkbox" id="chkDestructible" checked />
-                  <span>Разрушаемые кирпичи</span>
+              <div class="switches-list">
+                <label class="switch-row">
+                  <span class="switch-label">Кирпичные стены</span>
+                  <input type="checkbox" id="chkDestructible" class="apple-switch" checked />
                 </label>
-                <label class="ui-check">
-                  <input type="checkbox" id="chkPortals" checked />
-                  <span>Парные порталы</span>
+                <label class="switch-row">
+                  <span class="switch-label">Парные порталы</span>
+                  <input type="checkbox" id="chkPortals" class="apple-switch" checked />
                 </label>
-                <label class="ui-check">
-                  <input type="checkbox" id="chkBoosts" checked />
-                  <span>Ускорение (⚡ Турбо)</span>
+                <label class="switch-row">
+                  <span class="switch-label">Ускорение (⚡ Турбо)</span>
+                  <input type="checkbox" id="chkBoosts" class="apple-switch" checked />
                 </label>
-                <label class="ui-check">
-                  <input type="checkbox" id="chkPowerups" checked />
-                  <span>Бонусы оружия</span>
+                <label class="switch-row">
+                  <span class="switch-label">3D-бонусы оружия</span>
+                  <input type="checkbox" id="chkPowerups" class="apple-switch" checked />
                 </label>
               </div>
-              <p class="panel-hint">
-                Подбирай золотые 3D-молнии «Турбо» для 4 сек ускорения и 3D-бонусы оружия на арене. Повторный выстрел подрывает бомбу в полёте.
-              </p>
             </div>
           </div>
 
           <div class="sheet-footer">
             <div class="sheet-secondary">
-              <button type="button" id="btnOpenGarage" class="ui-btn ui-btn--secondary">3D-гараж</button>
-              <button type="button" id="btnOpenKeyTester" class="ui-btn ui-btn--secondary">Проверка клавиш</button>
+              <button type="button" id="btnOpenGarage" class="glass-btn glass-btn--secondary">3D-гараж</button>
+              <button type="button" id="btnOpenKeyTester" class="glass-btn glass-btn--secondary">Тест клавиш</button>
             </div>
-            <button type="button" id="btnStartMatch" class="ui-btn ui-btn--primary">Начать матч</button>
+            <button type="button" id="btnStartMatch" class="glass-btn glass-btn--primary">Начать матч</button>
           </div>
         </div>
       </section>
 
-      <!-- Match Over Modal -->
+      <!-- Apple Liquid Glass Match Over Modal -->
       <section id="matchOverOverlay" class="overlay" aria-labelledby="matchOverTitle" hidden>
-        <div class="sheet sheet--compact">
+        <div class="glass-sheet sheet sheet--compact">
           <div class="sheet-header">
             <div>
+              <span class="sheet-eyebrow">Итоги матча</span>
               <h1 id="matchOverTitle" class="sheet-title">Победа!</h1>
               <p id="matchOverSummary" class="sheet-sub"></p>
             </div>
           </div>
           <div id="matchOverScores" class="final-scores"></div>
           <div class="sheet-footer">
-            <button type="button" id="btnBackToLobby" class="ui-btn ui-btn--secondary">В меню</button>
-            <button type="button" id="btnRematch" class="ui-btn ui-btn--primary">Реванш</button>
+            <button type="button" id="btnBackToLobby" class="glass-btn glass-btn--secondary">В меню</button>
+            <button type="button" id="btnRematch" class="glass-btn glass-btn--primary">Реванш</button>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- Native Modal Dialog: Interactive 3D Garage (4 Players) -->
-    <dialog id="garageDialog" class="ui-dialog ui-dialog--garage" closedby="any" aria-labelledby="garageTitle">
+    <!-- Apple Liquid Glass 3D Modular Tank Garage -->
+    <dialog id="garageDialog" class="glass-dialog glass-dialog--garage" closedby="any" aria-labelledby="garageTitle">
       <div class="dialog-header">
         <div>
           <h1 id="garageTitle" class="dialog-title">3D-гараж</h1>
-          <p class="dialog-sub">Настрой внешний вид танков для каждого игрока</p>
+          <p class="dialog-sub">Собери танк из модулей: корпус, башня, гусеницы и окраска</p>
         </div>
         <form method="dialog">
-          <button type="submit" class="ui-icon-btn" aria-label="Закрыть гараж">
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <button type="submit" class="glass-close-btn" aria-label="Закрыть гараж">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
               <path d="M18 6 6 18M6 6l12 12"></path>
             </svg>
           </button>
@@ -151,19 +150,19 @@
       </div>
 
       <div class="dialog-body">
-        <div class="segmented segmented--4" id="garagePlayerTabs" role="tablist" aria-label="Выбор игрока">
-          <button type="button" role="tab" class="segmented-btn" data-slot="0" aria-selected="true">Игрок 1</button>
-          <button type="button" role="tab" class="segmented-btn" data-slot="1" aria-selected="false">Игрок 2</button>
-          <button type="button" role="tab" class="segmented-btn" data-slot="2" aria-selected="false">Игрок 3</button>
-          <button type="button" role="tab" class="segmented-btn" data-slot="3" aria-selected="false">Игрок 4</button>
+        <div class="apple-segmented apple-segmented--4" id="garagePlayerTabs" role="tablist" aria-label="Выбор игрока">
+          <button type="button" role="tab" class="apple-seg-btn" data-slot="0" aria-selected="true">Игрок 1</button>
+          <button type="button" role="tab" class="apple-seg-btn" data-slot="1" aria-selected="false">Игрок 2</button>
+          <button type="button" role="tab" class="apple-seg-btn" data-slot="2" aria-selected="false">Игрок 3</button>
+          <button type="button" role="tab" class="apple-seg-btn" data-slot="3" aria-selected="false">Игрок 4</button>
         </div>
 
         <div class="garage-layout">
           <div class="garage-viewport-wrap">
             <div id="garage3dStage" class="garage-3d-stage" aria-label="Интерактивная 3D-модель танка"></div>
-            <div class="garage-viewport-bar">
-              <span class="viewport-hint">Покрути мышью · 360°</span>
-              <button type="button" id="btnGarageRecoil" class="ui-mini-btn">Тест отдачи</button>
+            <div class="garage-viewport-overlay">
+              <span class="viewport-pill">360° мышью</span>
+              <button type="button" id="btnGarageRecoil" class="viewport-pill viewport-pill--btn">Тест выстрела</button>
             </div>
           </div>
 
@@ -173,21 +172,21 @@
 
       <div class="dialog-footer">
         <form method="dialog">
-          <button type="submit" class="ui-btn ui-btn--primary" autofocus>Готово</button>
+          <button type="submit" class="glass-btn glass-btn--primary" autofocus>Готово</button>
         </form>
       </div>
     </dialog>
 
-    <!-- Native Modal Dialog: Keyboard Anti-Ghosting & Gamepad Tester (4 Players) -->
-    <dialog id="keyTesterDialog" class="ui-dialog" closedby="any" aria-labelledby="keyTesterTitle">
+    <!-- Apple Liquid Glass Key & Gamepad Tester -->
+    <dialog id="keyTesterDialog" class="glass-dialog" closedby="any" aria-labelledby="keyTesterTitle">
       <div class="dialog-header">
         <div>
-          <h1 id="keyTesterTitle" class="dialog-title">Проверка клавиш и геймпадов</h1>
-          <p class="dialog-sub">Убедись, что клавиатура принимает одновременные нажатия</p>
+          <h1 id="keyTesterTitle" class="dialog-title">Тест клавиш и геймпадов</h1>
+          <p class="dialog-sub">Проверка одновременных нажатий (anti-ghosting) для 2–4 игроков</p>
         </div>
         <form method="dialog">
-          <button type="submit" class="ui-icon-btn" aria-label="Закрыть проверку">
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <button type="submit" class="glass-close-btn" aria-label="Закрыть проверку">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
               <path d="M18 6 6 18M6 6l12 12"></path>
             </svg>
           </button>
@@ -198,14 +197,14 @@
           Зажми одновременно клавиши 2–4 игроков — раскладка RU/EN значения не имеет.
         </p>
         <div id="keyClusterGrid" class="key-cluster-grid"></div>
-        <div id="liveKeysReadout" class="readout-box" aria-live="polite">
+        <div id="liveKeysReadout" class="glass-inset readout-box" aria-live="polite">
           Нажато клавиш: <strong>0</strong>
         </div>
-        <div id="gamepadStatusBox" class="readout-box readout-box--muted"></div>
+        <div id="gamepadStatusBox" class="glass-inset readout-box readout-box--muted"></div>
       </div>
       <div class="dialog-footer">
         <form method="dialog">
-          <button type="submit" class="ui-btn ui-btn--primary" autofocus>Понятно</button>
+          <button type="submit" class="glass-btn glass-btn--primary" autofocus>Понятно</button>
         </form>
       </div>
     </dialog>

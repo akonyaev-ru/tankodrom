@@ -7,7 +7,6 @@ import {
 } from './textures';
 import {
   buildTankMesh,
-  createTankHullGeometry,
   type TankSharedAssets,
   type TankVisual,
 } from './tankMesh';
@@ -58,11 +57,11 @@ export class GarageTankPreview {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#F7F8FA');
+    this.scene.background = new THREE.Color('#EEF3F9');
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.45;
+    this.scene.environmentIntensity = 0.52;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(32, 4 / 3, 10, 800);
@@ -128,10 +127,8 @@ export class GarageTankPreview {
 
     const metalPbr = createBrushedMetalCapPBR();
     this.tankAssets = {
-      hullGeo: createTankHullGeometry(),
       paintRoughnessMap: createDiecastPaintRoughness(),
       rubberMat: new THREE.MeshStandardMaterial({ color: '#1C222B', roughness: 0.85, metalness: 0.05 }),
-      treadPadMat: new THREE.MeshStandardMaterial({ color: '#2B3544', roughness: 0.7, metalness: 0.15 }),
       chromeMat: new THREE.MeshStandardMaterial({
         map: metalPbr.map,
         roughnessMap: metalPbr.roughnessMap,
@@ -178,8 +175,8 @@ export class GarageTankPreview {
   }
 
   private updateCamera(): void {
-    const dist = 132;
-    const targetY = 13;
+    const dist = 122;
+    const targetY = 10;
     this.camera.position.set(
       Math.cos(this.pitch) * Math.sin(this.yaw) * dist,
       targetY + Math.sin(this.pitch) * dist,
@@ -195,7 +192,7 @@ export class GarageTankPreview {
     this.tankVis = buildTankMesh(skin, this.tankAssets, {
       showFloorRing: false,
       showContactShadow: false,
-      scale: 1.12,
+      scale: 1.04,
     });
     this.pivot.add(this.tankVis.root);
 
@@ -234,7 +231,7 @@ export class GarageTankPreview {
 
       if (this.tankVis) {
         this.recoil = Math.max(0, this.recoil - dt * 24);
-        this.tankVis.barrelGroup.position.x = 8.5 - this.recoil;
+        this.tankVis.barrelGroup.position.x = -this.recoil * 0.65;
 
         this.popScale = THREE.MathUtils.lerp(this.popScale, 1, Math.min(1, dt * 14));
         this.pivot.scale.setScalar(this.popScale);

@@ -1,7 +1,7 @@
 import { makeSkin } from '../sim/skins';
 import type { ControlScheme, MatchSettings, TankSkin } from '../sim/types';
 
-const STORAGE_KEY = 'tankodrom_profile_v5';
+const STORAGE_KEY = 'tankodrom_profile_v6';
 
 export type PlayerCountMode = 2 | 3 | 4;
 
@@ -18,10 +18,10 @@ export function createDefaultProfile(): SavedProfile {
     playerCount: 2,
     controls: ['wasd', 'arrows', 'ijkl', 'tfgh'],
     skins: [
-      makeSkin('cobalt', 'classic', 'star'),
-      makeSkin('cherry', 'classic', 'stripes'),
-      makeSkin('emerald', 'twin', 'bolt'),
-      makeSkin('marigold', 'heavy', 'skull'),
+      makeSkin('cobalt', 'classic', 'classic', 'standard'),
+      makeSkin('cherry', 'heavy', 'heavy', 'armored'),
+      makeSkin('emerald', 'assault', 'assault', 'wide'),
+      makeSkin('marigold', 'modern', 'modern', 'armored'),
     ],
     settings: {
       cols: 9,
@@ -50,7 +50,12 @@ export function loadProfile(): SavedProfile {
           : fallback.controls,
       skins:
         Array.isArray(parsed.skins) && parsed.skins.length === 4
-          ? [parsed.skins[0]!, parsed.skins[1]!, parsed.skins[2]!, parsed.skins[3]!]
+          ? [
+              { ...fallback.skins[0], ...parsed.skins[0] },
+              { ...fallback.skins[1], ...parsed.skins[1] },
+              { ...fallback.skins[2], ...parsed.skins[2] },
+              { ...fallback.skins[3], ...parsed.skins[3] },
+            ]
           : fallback.skins,
       settings: {
         ...fallback.settings,

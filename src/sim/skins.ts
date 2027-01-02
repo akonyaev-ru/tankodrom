@@ -1,4 +1,4 @@
-import type { DecalStyle, TankSkin, TurretStyle } from './types';
+import type { DecalStyle, HullStyle, TankSkin, TrackStyle, TurretStyle } from './types';
 
 export interface ColorPreset {
   id: string;
@@ -17,25 +17,40 @@ export const COLOR_PRESETS: readonly ColorPreset[] = [
   { id: 'graphite', label: 'Графит', bodyHex: '#334155', turretHex: '#475569', accentHex: '#CBD5E1' },
 ];
 
+export const HULL_STYLES: ReadonlyArray<{ id: HullStyle; label: string }> = [
+  { id: 'classic', label: 'Классик' },
+  { id: 'heavy', label: 'Тяжёлый' },
+  { id: 'assault', label: 'Штурмовой' },
+  { id: 'modern', label: 'ОБТ' },
+];
+
 export const TURRET_STYLES: ReadonlyArray<{ id: TurretStyle; label: string }> = [
   { id: 'classic', label: 'Классик' },
   { id: 'heavy', label: 'Тяжёлая' },
-  { id: 'twin', label: 'Двустволка' },
-  { id: 'buggy', label: 'Багги' },
+  { id: 'assault', label: 'Штурмовая' },
+  { id: 'modern', label: 'Пушка ОБТ' },
+];
+
+export const TRACK_STYLES: ReadonlyArray<{ id: TrackStyle; label: string }> = [
+  { id: 'standard', label: 'Стандарт' },
+  { id: 'wide', label: 'Вездеходные' },
+  { id: 'armored', label: 'Бронеэкраны' },
 ];
 
 export const DECAL_STYLES: ReadonlyArray<{ id: DecalStyle; label: string }> = [
   { id: 'star', label: 'Звезда' },
   { id: 'stripes', label: 'Полосы' },
   { id: 'bolt', label: 'Молния' },
-  { id: 'skull', label: 'Весёлый Роджер' },
-  { id: 'none', label: 'Чистый корпус' },
+  { id: 'skull', label: 'Череп' },
+  { id: 'none', label: 'Нет' },
 ];
 
 export function makeSkin(
   colorId: string,
+  hullStyle: HullStyle = 'classic',
   turretStyle: TurretStyle = 'classic',
-  decal: DecalStyle = 'star',
+  trackStyle: TrackStyle = 'standard',
+  decal: DecalStyle = 'none',
 ): TankSkin {
   const preset = COLOR_PRESETS.find((c) => c.id === colorId) ?? COLOR_PRESETS[0]!;
   return {
@@ -43,7 +58,9 @@ export function makeSkin(
     bodyHex: preset.bodyHex,
     turretHex: preset.turretHex,
     accentHex: preset.accentHex,
+    hullStyle,
     turretStyle,
+    trackStyle,
     decal,
   };
 }

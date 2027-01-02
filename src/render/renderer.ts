@@ -24,7 +24,6 @@ import {
 } from './textures';
 import {
   buildTankMesh,
-  createTankHullGeometry,
   type TankSharedAssets,
   type TankVisual,
 } from './tankMesh';
@@ -526,10 +525,8 @@ export class ToyDioramaRenderer {
     });
 
     this.tankAssets = {
-      hullGeo: createTankHullGeometry(),
       paintRoughnessMap: createDiecastPaintRoughness(),
       rubberMat,
-      treadPadMat: new THREE.MeshStandardMaterial({ color: '#2B3544', roughness: 0.74, metalness: 0.12 }),
       chromeMat,
       fragMat: this.fragMat,
       contactShadowMat: this.contactShadowMat,
@@ -1186,6 +1183,14 @@ export class ToyDioramaRenderer {
     this.scene.remove(dummyGroup);
   }
 
+  /** Forces all live tank meshes to rebuild (e.g., right after async GLB catalog preload completes). */
+  public invalidateTankMeshes(): void {
+    for (const [, vis] of this.tankVisuals) {
+      this.dynamicGroup.remove(vis.root);
+    }
+    this.tankVisuals.clear();
+  }
+
   public render(
     state: SimState,
     laserPreviews: ReadonlyArray<{ points: Array<{ x: number; y: number; jumped?: boolean }>; color: string }>,
@@ -1233,14 +1238,14 @@ export class ToyDioramaRenderer {
     }
 
     for (const tank of state.tanks) {
-      const wantKey = `${tank.skin.colorId}|${tank.skin.turretStyle}|${tank.skin.decal}`;
+      const wantKey = `${tank.skin.colorId}|${tank.skin.hullStyle}|${tank.skin.turretStyle}|${tank.skin.trackStyle}|${tank.skin.decal}`;
       let vis = this.tankVisuals.get(tank.id);
       if (!vis || vis.skinKey !== wantKey) {
         if (vis) this.dynamicGroup.remove(vis.root);
         vis = buildTankMesh(tank.skin, this.tankAssets, {
           showFloorRing: true,
           showContactShadow: true,
-          scale: 1.06,
+          scale: 1.0,
         });
         this.dynamicGroup.add(vis.root);
         this.tankVisuals.set(tank.id, vis);
@@ -1250,7 +1255,7 @@ export class ToyDioramaRenderer {
 
       vis.root.position.set(tank.x, 0, tank.y);
       vis.root.rotation.y = -tank.angle;
-      vis.barrelGroup.position.x = 8.5 - tank.recoil;
+      vis.barrelGroup.position.x = -tank.recoil * 0.65;
       vis.shieldMesh.visible = tank.shieldActive;
       if (tank.shieldActive && !this.reducedMotion) {
         vis.shieldMesh.scale.setScalar(1 + Math.sin(state.time * 6) * 0.04);

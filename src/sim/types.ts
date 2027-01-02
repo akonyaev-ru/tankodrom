@@ -80,7 +80,9 @@ export type ControlScheme =
   | 'gamepad2'
   | 'gamepad3';
 
-export type TurretStyle = 'classic' | 'heavy' | 'twin' | 'buggy';
+export type HullStyle = 'classic' | 'heavy' | 'assault' | 'modern';
+export type TurretStyle = 'classic' | 'heavy' | 'assault' | 'modern';
+export type TrackStyle = 'standard' | 'wide' | 'armored';
 export type DecalStyle = 'none' | 'star' | 'stripes' | 'bolt' | 'skull';
 
 export interface TankSkin {
@@ -88,7 +90,9 @@ export interface TankSkin {
   bodyHex: string;
   turretHex: string;
   accentHex: string;
+  hullStyle: HullStyle;
   turretStyle: TurretStyle;
+  trackStyle: TrackStyle;
   decal: DecalStyle;
 }
 

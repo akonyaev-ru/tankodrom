@@ -3,9 +3,10 @@ import './style.css';
 
 import { Simulation, WEAPON_LABELS } from './sim/engine';
 import { FIXED_DT, NITRO_DURATION, type ControlScheme, type PlayerConfig, type TankInput } from './sim/types';
-import { COLOR_PRESETS, DECAL_STYLES, makeSkin, TURRET_STYLES } from './sim/skins';
+import { COLOR_PRESETS, HULL_STYLES, makeSkin, TRACK_STYLES, TURRET_STYLES } from './sim/skins';
 import { ToyDioramaRenderer } from './render/renderer';
 import { GarageTankPreview } from './render/garagePreview';
+import { preloadTankCatalog } from './render/tankCatalog';
 import { InputManager } from './input/input';
 import { SoundEngine } from './audio/sound';
 import {
@@ -89,6 +90,14 @@ function ensureGaragePreview(): GarageTankPreview {
   return garagePreview;
 }
 
+// Preload all 11 real CC0 Quaternius modular 3D tank GLBs and refresh arena/garage meshes seamlessly!
+void preloadTankCatalog().then(() => {
+  renderer.invalidateTankMeshes();
+  if (garageDialog.open && garagePreview) {
+    garagePreview.setSkin(profile.skins[garageActiveSlot]!, false);
+  }
+});
+
 const input = new InputManager(renderer.renderer.domElement, () => {
   refreshGamepadBadge();
   renderPlayersSetup();
@@ -126,6 +135,7 @@ function initSimulation(showcasePreview: boolean): void {
     sim.state.roundPhase = 'playing';
   }
   input.resetFireState();
+  lastHudSignature = '';
   updateHudDom();
 }
 
@@ -208,12 +218,12 @@ function renderPlayersSetup(): void {
     const label = document.createElement('span');
     label.className = 'player-label';
     const dot = document.createElement('span');
-    dot.className = 'color-dot';
+    dot.className = 'color-gem';
     dot.style.background = profile.skins[i]!.bodyHex;
     label.append(dot, document.createTextNode(`Игрок ${i + 1}`));
 
     const select = document.createElement('select');
-    select.className = 'ui-select';
+    select.className = 'glass-select';
     select.setAttribute('aria-label', `Управление игрока ${i + 1}`);
     for (const opt of controlOptions) {
       const o = document.createElement('option');
@@ -248,6 +258,7 @@ function renderGarage(celebrate = false): void {
     items: Array<{ label: string; active: boolean; dotHex?: string; onClick: () => void }>,
   ) => {
     const wrap = document.createElement('div');
+    wrap.className = 'garage-group';
     const h = document.createElement('h2');
     h.className = 'garage-section-title';
     h.textContent = title;
@@ -261,7 +272,7 @@ function renderGarage(celebrate = false): void {
       btn.setAttribute('aria-pressed', String(item.active));
       if (item.dotHex) {
         const dot = document.createElement('span');
-        dot.className = 'color-dot';
+        dot.className = 'color-gem';
         dot.style.background = item.dotHex;
         btn.appendChild(dot);
       }
@@ -280,7 +291,13 @@ function renderGarage(celebrate = false): void {
       dotHex: c.bodyHex,
       active: skin.colorId === c.id,
       onClick: () => {
-        profile.skins[garageActiveSlot] = makeSkin(c.id, skin.turretStyle, skin.decal);
+        profile.skins[garageActiveSlot] = makeSkin(
+          c.id,
+          skin.hullStyle,
+          skin.turretStyle,
+          skin.trackStyle,
+          skin.decal,
+        );
         applyLiveSkin(garageActiveSlot);
         saveProfile(profile);
         renderGarage(true);
@@ -290,7 +307,21 @@ function renderGarage(celebrate = false): void {
   );
 
   buildGroup(
-    'Конструкция башни',
+    '3D-корпус',
+    HULL_STYLES.map((h) => ({
+      label: h.label,
+      active: skin.hullStyle === h.id,
+      onClick: () => {
+        profile.skins[garageActiveSlot] = { ...skin, hullStyle: h.id };
+        applyLiveSkin(garageActiveSlot);
+        saveProfile(profile);
+        renderGarage(true);
+      },
+    })),
+  );
+
+  buildGroup(
+    'Башня и орудие',
     TURRET_STYLES.map((t) => ({
       label: t.label,
       active: skin.turretStyle === t.id,
@@ -304,12 +335,12 @@ function renderGarage(celebrate = false): void {
   );
 
   buildGroup(
-    'Эмблема на броне',
-    DECAL_STYLES.map((d) => ({
-      label: d.label,
-      active: skin.decal === d.id,
+    'Гусеницы',
+    TRACK_STYLES.map((tr) => ({
+      label: tr.label,
+      active: skin.trackStyle === tr.id,
       onClick: () => {
-        profile.skins[garageActiveSlot] = { ...skin, decal: d.id };
+        profile.skins[garageActiveSlot] = { ...skin, trackStyle: tr.id };
         applyLiveSkin(garageActiveSlot);
         saveProfile(profile);
         renderGarage(true);
@@ -444,7 +475,7 @@ function updateHudDom(): void {
     const entry = document.createElement('span');
     entry.className = 'score-entry';
     const dot = document.createElement('span');
-    dot.className = 'color-dot';
+    dot.className = 'color-gem';
     dot.style.background = t.skin.bodyHex;
     entry.append(dot, document.createTextNode(String(t.score)));
     scoreBarEl.appendChild(entry);
@@ -454,7 +485,10 @@ function updateHudDom(): void {
   for (const t of sim.state.tanks) {
     const card = document.createElement('div');
     card.className = t.alive ? 'status-card' : 'status-card status-card--dead';
-    card.style.borderLeftColor = t.skin.bodyHex;
+
+    const gem = document.createElement('span');
+    gem.className = 'color-gem';
+    gem.style.background = t.skin.bodyHex;
 
     const name = document.createElement('span');
     name.className = 'status-name';
@@ -467,7 +501,7 @@ function updateHudDom(): void {
         ? WEAPON_LABELS.normal
         : `${WEAPON_LABELS[t.weapon]}${t.weaponAmmo > 1 ? ` ×${t.weaponAmmo}` : ''}`;
 
-    card.append(name, wep);
+    card.append(gem, name, wep);
 
     if (t.shieldActive) {
       const sh = document.createElement('span');
@@ -514,8 +548,10 @@ function updateHudDom(): void {
     for (const t of sim.state.tanks) {
       const chip = document.createElement('div');
       chip.className = 'status-card';
-      chip.style.borderLeftColor = t.skin.bodyHex;
-      chip.textContent = `${t.name}: ${t.score}`;
+      const gem = document.createElement('span');
+      gem.className = 'color-gem';
+      gem.style.background = t.skin.bodyHex;
+      chip.append(gem, document.createTextNode(`${t.name}: ${t.score}`));
       matchOverScoresEl.appendChild(chip);
     }
     matchOverOverlayEl.hidden = false;
@@ -623,7 +659,6 @@ window.addEventListener('resize', () => {
   if (garageDialog.open) garagePreview?.resize();
 });
 
-// Initialize pure white studio showcase arena behind the lobby
 syncFormFromProfile();
 refreshGamepadBadge();
 initSimulation(true);
