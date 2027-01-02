@@ -28,6 +28,7 @@ import {
   type WallSegment,
 } from './collision';
 import { computeFlowField, getFlowWaypoint, type FlowField } from './flowfield';
+import { computeTankStats } from './tankStats';
 
 const POWERUP_POOL: ReadonlyArray<Exclude<WeaponType, 'normal'>> = [
   'laser',
@@ -48,9 +49,8 @@ export const WEAPON_LABELS: Record<WeaponType, string> = {
   shield: 'Щит',
 };
 
-const TANK_MOVE_SPEED = 152;
-const TANK_REVERSE_MULT = 0.72;
-const TANK_TURN_SPEED = 3.55;
+const TANK_MOVE_SPEED = 174;
+const TANK_TURN_SPEED = 4.95;
 const MAX_NORMAL_BULLETS_PER_TANK = 5;
 const MAX_BOUNCES_PER_STEP = 8;
 
@@ -83,6 +83,7 @@ export class Simulation {
     const { maze, spawns } = generateMaze(this.settings, seed, this.players.length);
     const tanks: TankState[] = this.players.map((cfg, idx) => {
       const sp = spawns[idx] ?? { x: 50, y: 50, angle: 0 };
+      const stats = computeTankStats(cfg.skin);
       return {
         id: cfg.id,
         name: cfg.name,
@@ -95,9 +96,9 @@ export class Simulation {
         alive: true,
         weapon: 'normal',
         weaponAmmo: 0,
-        shieldActive: false,
+        shieldActive: stats.startShield,
         invulnTimer: 0,
-        fireCooldown: 0.2,
+        fireCooldown: 0.14,
         gatlingBurstLeft: 0,
         gatlingTickTimer: 0,
         recoil: 0,
@@ -153,6 +154,7 @@ export class Simulation {
 
     this.state.tanks.forEach((t, idx) => {
       const sp = spawns[idx] ?? { x: 50, y: 50, angle: 0 };
+      const stats = computeTankStats(t.skin);
       t.x = sp.x;
       t.y = sp.y;
       t.angle = sp.angle;
@@ -161,9 +163,9 @@ export class Simulation {
       t.alive = true;
       t.weapon = 'normal';
       t.weaponAmmo = 0;
-      t.shieldActive = false;
+      t.shieldActive = stats.startShield;
       t.invulnTimer = 0;
-      t.fireCooldown = 0.2;
+      t.fireCooldown = 0.14;
       t.gatlingBurstLeft = 0;
       t.gatlingTickTimer = 0;
       t.recoil = 0;
@@ -312,21 +314,37 @@ export class Simulation {
       }
     }
 
+    const stats = computeTankStats(tank.skin);
     const throttle = inp ? Math.max(-1, Math.min(1, inp.throttle)) : 0;
-    let steer = inp ? Math.max(-1, Math.min(1, inp.steer)) : 0;
+    const steer = inp ? Math.max(-1, Math.min(1, inp.steer)) : 0;
+
+    const boostMult = tank.boostTimer > 0 ? 1.56 : 1.0;
+    const turnBoostMult = tank.boostTimer > 0 ? 1.24 : 1.0;
+    let effectiveThrottle = throttle;
 
     if (inp && inp.aimAngle !== null) {
+      // Zero-lag directional snap steering (gamepad stick / mouse):
+      // pivots sharply at 1.48x speed and prevents driving the wrong way when reversing stick!
       const diff = wrapAngle(inp.aimAngle - tank.angle);
-      steer = Math.max(-1, Math.min(1, diff * 4.5));
+      const maxStep = TANK_TURN_SPEED * stats.turnSpeedMult * turnBoostMult * 1.48 * dt;
+      const step = Math.max(-maxStep, Math.min(maxStep, diff));
+      tank.angle = wrapAngle(tank.angle + step);
+      if (throttle > 0) {
+        const align = Math.cos(diff);
+        effectiveThrottle = align > 0.12 ? throttle * (0.42 + 0.58 * align) : 0;
+      }
+    } else {
+      tank.angle = wrapAngle(tank.angle + steer * TANK_TURN_SPEED * stats.turnSpeedMult * turnBoostMult * dt);
     }
 
-    const boostMult = tank.boostTimer > 0 ? 1.58 : 1.0;
-    const turnMult = tank.boostTimer > 0 ? 1.26 : 1.0;
-    const speed = TANK_MOVE_SPEED * boostMult * (throttle < 0 ? TANK_REVERSE_MULT : 1.0);
+    const speed =
+      TANK_MOVE_SPEED *
+      stats.moveSpeedMult *
+      boostMult *
+      (effectiveThrottle < 0 ? stats.reverseMult : 1.0);
 
-    tank.angle = wrapAngle(tank.angle + steer * TANK_TURN_SPEED * turnMult * dt);
-    const dx = Math.cos(tank.angle) * throttle * speed * dt;
-    const dy = Math.sin(tank.angle) * throttle * speed * dt;
+    const dx = Math.cos(tank.angle) * effectiveThrottle * speed * dt;
+    const dy = Math.sin(tank.angle) * effectiveThrottle * speed * dt;
 
     const prevX = tank.x;
     const prevY = tank.y;
@@ -373,10 +391,11 @@ export class Simulation {
       }
     }
 
-    // Crate pickups
+    // Crate pickups (armored tracks widen pickup magnet radius!)
+    const pickupDistCrate = (TANK_CAPSULE_RADIUS + CRATE_RADIUS) * stats.pickupRadiusMult;
     for (let i = st.crates.length - 1; i >= 0; i--) {
       const crate = st.crates[i]!;
-      if (Math.hypot(tank.x - crate.x, tank.y - crate.y) < TANK_CAPSULE_RADIUS + CRATE_RADIUS) {
+      if (Math.hypot(tank.x - crate.x, tank.y - crate.y) < pickupDistCrate) {
         this.applyPickup(tank, crate.weapon);
         st.events.push({
           type: 'pickup',
@@ -389,11 +408,12 @@ export class Simulation {
       }
     }
 
-    // Collectible 3D Nitro Canister pickups (4.0s turbo boost without replacing current weapon!)
+    // Collectible 3D Turbo Lightning pickups (Light hull grants +1.5s Turbo duration!)
+    const pickupDistNitro = (TANK_CAPSULE_RADIUS + NITRO_RADIUS) * stats.pickupRadiusMult;
     for (let i = st.nitros.length - 1; i >= 0; i--) {
       const nitro = st.nitros[i]!;
-      if (Math.hypot(tank.x - nitro.x, tank.y - nitro.y) < TANK_CAPSULE_RADIUS + NITRO_RADIUS) {
-        tank.boostTimer = NITRO_DURATION;
+      if (Math.hypot(tank.x - nitro.x, tank.y - nitro.y) < pickupDistNitro) {
+        tank.boostTimer = NITRO_DURATION + stats.turboDurationBonus;
         st.events.push({ type: 'boost', tankId: tank.id, x: nitro.x, y: nitro.y });
         st.nitros.splice(i, 1);
       }
@@ -497,14 +517,16 @@ export class Simulation {
       return true;
     }
 
-    // Normal ricochet bullet (cap active bullets per tank)
+    // Normal ricochet bullet (affected by modular Hull & Turret stats!)
+    const stats = computeTankStats(tank.skin);
+    const maxActive = Math.max(3, MAX_NORMAL_BULLETS_PER_TANK + stats.bulletMaxActiveBonus);
     const activeNormal = st.projectiles.filter(
       (p) => p.ownerId === tank.id && p.kind === 'normal',
     ).length;
-    if (activeNormal >= MAX_NORMAL_BULLETS_PER_TANK) return false;
+    if (activeNormal >= maxActive) return false;
 
     this.spawnBullet(tank, 'normal', 0);
-    tank.fireCooldown = 0.24;
+    tank.fireCooldown = 0.17 * stats.fireCooldownMult;
     return true;
   }
 
@@ -522,6 +544,7 @@ export class Simulation {
     const dirX = Math.cos(angle);
     const dirY = Math.sin(angle);
 
+    const stats = computeTankStats(tank.skin);
     const spec =
       kind === 'gatling'
         ? { speed: 440, r: 3.4, life: 2.2, maxBounces: 2, grace: 0.12, wallDmg: 0.5 }
@@ -529,7 +552,14 @@ export class Simulation {
           ? { speed: 290, r: 7.2, life: 1.65, maxBounces: 6, grace: 0.22, wallDmg: 2 }
           : kind === 'homing'
             ? { speed: 245, r: 6.2, life: 7.5, maxBounces: 2, grace: 0.35, wallDmg: 2 }
-            : { speed: 345, r: 5.2, life: 5.5, maxBounces: 9, grace: 0.14, wallDmg: 1 };
+            : {
+                speed: 350 * stats.bulletSpeedMult,
+                r: 5.2 * stats.bulletRadiusMult,
+                life: 5.5,
+                maxBounces: Math.max(4, 9 + stats.bulletMaxBouncesBonus),
+                grace: 0.13,
+                wallDmg: stats.bulletWallDamage,
+              };
 
     // Anti-spawn-through-wall sweep from tank center to muzzle tip
     const muzzleHit = sweepSegment(
@@ -672,15 +702,21 @@ export class Simulation {
     }
   }
 
-  /** Computes the live aiming preview ray for a tank holding a laser. */
+  /** Computes the live aiming preview ray for a laser OR a Modern MBT hull with tactical laser sight! */
   public getLaserPreview(tank: TankState): Array<{ x: number; y: number; jumped?: boolean }> {
-    if (!tank.alive || tank.weapon !== 'laser') return [];
+    if (!tank.alive) return [];
+    const stats = computeTankStats(tank.skin);
+    const isLaser = tank.weapon === 'laser';
+    if (!isLaser && stats.tacticalAimBounces <= 0) return [];
+
     const dirX = Math.cos(tank.angle);
     const dirY = Math.sin(tank.angle);
     const muzzleHit = sweepSegment(this.state.maze, tank.x, tank.y, dirX * MUZZLE_LEN, dirY * MUZZLE_LEN, 2);
     const sx = muzzleHit ? muzzleHit.x + muzzleHit.nx * 0.4 : tank.x + dirX * MUZZLE_LEN;
     const sy = muzzleHit ? muzzleHit.y + muzzleHit.ny * 0.4 : tank.y + dirY * MUZZLE_LEN;
-    const trace = traceRay(this.state.maze, sx, sy, dirX, dirY, 1600, 6, 2.5, this.state.tanks, tank.id, true);
+    const maxLen = isLaser ? 1600 : 420;
+    const maxBounces = isLaser ? 6 : stats.tacticalAimBounces;
+    const trace = traceRay(this.state.maze, sx, sy, dirX, dirY, maxLen, maxBounces, 2.5, this.state.tanks, tank.id, true);
     return trace.points;
   }
 
@@ -1060,8 +1096,9 @@ export class Simulation {
     if (!victim.alive || victim.invulnTimer > 0) return;
 
     if (victim.shieldActive) {
+      const stats = computeTankStats(victim.skin);
       victim.shieldActive = false;
-      victim.invulnTimer = 0.38;
+      victim.invulnTimer = 0.38 + stats.shieldInvulnBonus;
       this.state.events.push({ type: 'shield_break', tankId: victim.id, x: victim.x, y: victim.y });
       return;
     }

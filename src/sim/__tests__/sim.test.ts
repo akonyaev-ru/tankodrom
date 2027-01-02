@@ -251,4 +251,54 @@ describe('Weapons matrix, destructible walls, shields, and 4P physics', () => {
     expect(p1.weapon).toBe('laser');
     expect(p1.weaponAmmo).toBe(1);
   });
+
+  it('modular 3D tank parts grant distinct gameplay perks (Heavy shield, Light speed+turbo, Heavy 1-shot brick, Modern aim)', () => {
+    const heavyPlayer: PlayerConfig = {
+      id: 1,
+      name: 'Тяжёлый',
+      control: 'wasd',
+      skin: makeSkin('cherry', 'heavy', 'heavy', 'armored'),
+    };
+    const lightPlayer: PlayerConfig = {
+      id: 2,
+      name: 'Лёгкий',
+      control: 'arrows',
+      skin: makeSkin('emerald', 'assault', 'assault', 'wide'),
+    };
+    const modernPlayer: PlayerConfig = {
+      id: 3,
+      name: 'ОБТ',
+      control: 'ijkl',
+      skin: makeSkin('cobalt', 'modern', 'modern', 'standard'),
+    };
+
+    const sim = new Simulation([heavyPlayer, lightPlayer, modernPlayer], DEFAULT_SETTINGS, 707);
+    sim.state.roundPhase = 'playing';
+
+    const tHeavy = sim.state.tanks[0]!;
+    const tLight = sim.state.tanks[1]!;
+    const tModern = sim.state.tanks[2]!;
+
+    // Heavy hull starts round with built-in shield; Light & Modern do not
+    expect(tHeavy.shieldActive).toBe(true);
+    expect(tLight.shieldActive).toBe(false);
+    expect(tModern.shieldActive).toBe(false);
+
+    // Modern hull has permanent 1-bounce tactical aim preview even on normal weapon
+    expect(sim.getLaserPreview(tModern).length).toBeGreaterThanOrEqual(2);
+    expect(sim.getLaserPreview(tLight).length).toBe(0);
+
+    // Heavy turret shells deal 2 wall damage (1-shot brick break); Modern turret shells fly faster
+    const heavyShot = sim.spawnBullet(tHeavy, 'normal', 0);
+    const modernShot = sim.spawnBullet(tModern, 'normal', 0);
+    expect(heavyShot.wallDamage).toBe(2);
+    expect(modernShot.speed).toBeGreaterThan(heavyShot.speed * 1.2);
+
+    // Light hull gets extended 5.5s Turbo duration on pickup
+    const nitro = sim.state.nitros[0]!;
+    tLight.x = nitro.x;
+    tLight.y = nitro.y;
+    sim.step(new Map([[tLight.id, { throttle: 0, steer: 0, aimAngle: null, fire: false, fireJustPressed: false }]]));
+    expect(tLight.boostTimer).toBeGreaterThan(5.3);
+  });
 });

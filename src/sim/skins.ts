@@ -20,15 +20,15 @@ export const COLOR_PRESETS: readonly ColorPreset[] = [
 export const HULL_STYLES: ReadonlyArray<{ id: HullStyle; label: string }> = [
   { id: 'classic', label: 'Классик' },
   { id: 'heavy', label: 'Тяжёлый' },
-  { id: 'assault', label: 'Штурмовой' },
+  { id: 'assault', label: 'Лёгкий' },
   { id: 'modern', label: 'ОБТ' },
 ];
 
 export const TURRET_STYLES: ReadonlyArray<{ id: TurretStyle; label: string }> = [
   { id: 'classic', label: 'Классик' },
   { id: 'heavy', label: 'Тяжёлая' },
-  { id: 'assault', label: 'Штурмовая' },
-  { id: 'modern', label: 'Пушка ОБТ' },
+  { id: 'assault', label: 'Скорострельная' },
+  { id: 'modern', label: 'Снайперская' },
 ];
 
 export const TRACK_STYLES: ReadonlyArray<{ id: TrackStyle; label: string }> = [

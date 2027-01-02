@@ -1195,6 +1195,8 @@ export class ToyDioramaRenderer {
     state: SimState,
     laserPreviews: ReadonlyArray<{ points: Array<{ x: number; y: number; jumped?: boolean }>; color: string }>,
     dt: number,
+    prevTankPoses?: ReadonlyMap<number, { x: number; y: number; angle: number }>,
+    interpAlpha = 1,
   ): void {
     if (state.maze.seed !== this.builtMazeSeed || state.maze.cols !== this.builtCols || state.maze.rows !== this.builtRows) {
       this.builtMazeSeed = state.maze.seed;
@@ -1253,8 +1255,21 @@ export class ToyDioramaRenderer {
       vis.root.visible = tank.alive;
       if (!tank.alive) continue;
 
-      vis.root.position.set(tank.x, 0, tank.y);
-      vis.root.rotation.y = -tank.angle;
+      let rx = tank.x;
+      let ry = tank.y;
+      let rAngle = tank.angle;
+      if (prevTankPoses && interpAlpha < 1) {
+        const prev = prevTankPoses.get(tank.id);
+        if (prev && Math.hypot(tank.x - prev.x, tank.y - prev.y) < 42) {
+          rx = THREE.MathUtils.lerp(prev.x, tank.x, interpAlpha);
+          ry = THREE.MathUtils.lerp(prev.y, tank.y, interpAlpha);
+          const aDiff = Math.atan2(Math.sin(tank.angle - prev.angle), Math.cos(tank.angle - prev.angle));
+          rAngle = prev.angle + aDiff * interpAlpha;
+        }
+      }
+
+      vis.root.position.set(rx, 0, ry);
+      vis.root.rotation.y = -rAngle;
       vis.barrelGroup.position.x = -tank.recoil * 0.65;
       vis.shieldMesh.visible = tank.shieldActive;
       if (tank.shieldActive && !this.reducedMotion) {
@@ -1279,8 +1294,8 @@ export class ToyDioramaRenderer {
       vis.prevSpeed = fwdSpeed;
       const targetPitch = this.reducedMotion
         ? 0
-        : THREE.MathUtils.clamp(accel * 0.00018 + tank.recoil * 0.014, -0.09, 0.11);
-      vis.pitchAngle = THREE.MathUtils.lerp(vis.pitchAngle, targetPitch, Math.min(1, dt * 14));
+        : THREE.MathUtils.clamp(accel * 0.00016 + tank.recoil * 0.014, -0.08, 0.1);
+      vis.pitchAngle = THREE.MathUtils.lerp(vis.pitchAngle, targetPitch, Math.min(1, dt * 22));
       vis.bodyTiltGroup.rotation.z = vis.pitchAngle;
 
       const spd = Math.hypot(tank.vx, tank.vy);

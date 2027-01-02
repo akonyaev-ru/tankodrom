@@ -21,10 +21,13 @@ const GAME_KEYS = new Set([
  */
 export class InputManager {
   public readonly pressedCodes = new Set<string>();
+  /** Short edge-latch buffer so ultra-fast key taps never get dropped between 60 Hz sim ticks! */
+  private readonly latchedFireCodes = new Set<string>();
   private readonly prevFire = new Map<number, boolean>();
   private mouseClientX = 0;
   private mouseClientY = 0;
   private mouseDown = false;
+  private mouseFireLatched = false;
   private mouseRightDown = false;
   public activeGameplay = false;
   private onGamepadChange?: () => void;
@@ -43,7 +46,10 @@ export class InputManager {
     canvasEl.addEventListener('pointerdown', (e) => {
       this.mouseClientX = e.clientX;
       this.mouseClientY = e.clientY;
-      if (e.button === 0) this.mouseDown = true;
+      if (e.button === 0) {
+        this.mouseDown = true;
+        this.mouseFireLatched = true;
+      }
       if (e.button === 2) this.mouseRightDown = true;
     });
     window.addEventListener('pointerup', (e) => {
@@ -59,6 +65,9 @@ export class InputManager {
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
+    if (!this.pressedCodes.has(e.code)) {
+      this.latchedFireCodes.add(e.code);
+    }
     this.pressedCodes.add(e.code);
     if (this.activeGameplay && GAME_KEYS.has(e.code)) {
       e.preventDefault();
@@ -71,7 +80,9 @@ export class InputManager {
 
   private handleBlur = (): void => {
     this.pressedCodes.clear();
+    this.latchedFireCodes.clear();
     this.mouseDown = false;
+    this.mouseFireLatched = false;
     this.mouseRightDown = false;
   };
 
@@ -133,39 +144,51 @@ export class InputManager {
     let steer = 0;
     let aimAngle: number | null = null;
     let fire = false;
+    let latchedFire = false;
 
     const has = (code: string) => this.pressedCodes.has(code);
+    const consumeFire = (...codes: string[]) => {
+      let down = false;
+      for (const c of codes) {
+        if (this.pressedCodes.has(c)) down = true;
+        if (this.latchedFireCodes.has(c)) {
+          latchedFire = true;
+          this.latchedFireCodes.delete(c);
+        }
+      }
+      return down;
+    };
 
     if (scheme === 'wasd') {
       if (has('KeyW')) throttle += 1;
       if (has('KeyS')) throttle -= 1;
       if (has('KeyA')) steer -= 1;
       if (has('KeyD')) steer += 1;
-      fire = has('KeyQ') || has('KeyE') || has('Space');
+      fire = consumeFire('KeyQ', 'KeyE', 'Space');
     } else if (scheme === 'arrows') {
       if (has('ArrowUp')) throttle += 1;
       if (has('ArrowDown')) throttle -= 1;
       if (has('ArrowLeft')) steer -= 1;
       if (has('ArrowRight')) steer += 1;
-      fire = has('Slash') || has('Enter') || has('ShiftRight') || has('Period');
+      fire = consumeFire('Slash', 'Enter', 'ShiftRight', 'Period');
     } else if (scheme === 'ijkl') {
       if (has('KeyI')) throttle += 1;
       if (has('KeyK')) throttle -= 1;
       if (has('KeyJ')) steer -= 1;
       if (has('KeyL')) steer += 1;
-      fire = has('KeyU') || has('KeyO');
+      fire = consumeFire('KeyU', 'KeyO');
     } else if (scheme === 'tfgh') {
       if (has('KeyT')) throttle += 1;
       if (has('KeyG')) throttle -= 1;
       if (has('KeyF')) steer -= 1;
       if (has('KeyH')) steer += 1;
-      fire = has('KeyR') || has('KeyY');
+      fire = consumeFire('KeyR', 'KeyY');
     } else if (scheme === 'numpad') {
       if (has('Numpad8')) throttle += 1;
       if (has('Numpad5') || has('Numpad2')) throttle -= 1;
       if (has('Numpad4')) steer -= 1;
       if (has('Numpad6')) steer += 1;
-      fire = has('Numpad0') || has('NumpadEnter');
+      fire = consumeFire('Numpad0', 'NumpadEnter');
     } else if (scheme === 'mouse') {
       const worldPt = screenToWorld(this.mouseClientX, this.mouseClientY);
       if (worldPt) {
@@ -177,59 +200,60 @@ export class InputManager {
           throttle = 1;
         } else if (has('KeyS')) {
           throttle = -1;
-        } else if (dist > 38) {
-          throttle = Math.min(1, (dist - 38) / 90);
+        } else if (dist > 34) {
+          throttle = Math.min(1, (dist - 34) / 70);
         }
       }
       fire = this.mouseDown;
+      if (this.mouseFireLatched) {
+        latchedFire = true;
+        this.mouseFireLatched = false;
+      }
     } else if (scheme.startsWith('gamepad')) {
       const slotIdx = Number(scheme.replace('gamepad', ''));
       const pad = this.getGamepadBySlot(slotIdx);
       if (pad && pad.connected) {
-        const deadzone = 0.18;
-        const ax = Math.abs(pad.axes[0] ?? 0) > deadzone ? (pad.axes[0] ?? 0) : 0;
-        const ay = Math.abs(pad.axes[1] ?? 0) > deadzone ? (pad.axes[1] ?? 0) : 0;
-        const mag = Math.hypot(ax, ay);
+        // Ultra-snappy 10% deadzone (was 18% which felt sluggish!)
+        const deadzone = 0.1;
+        const rawAx = pad.axes[0] ?? 0;
+        const rawAy = pad.axes[1] ?? 0;
+        const mag = Math.hypot(rawAx, rawAy);
 
-        // Left stick: intuitive 360° directional driving (or Right stick aim if tilted)
         if (mag > deadzone) {
-          aimAngle = Math.atan2(ay, ax);
-          throttle = Math.min(1, mag);
+          const normMag = Math.min(1, (mag - deadzone) / (1 - deadzone));
+          aimAngle = Math.atan2(rawAy, rawAx);
+          throttle = normMag;
         }
 
-        // Optional Right stick aiming override
-        const rx = Math.abs(pad.axes[2] ?? 0) > deadzone ? (pad.axes[2] ?? 0) : 0;
-        const ry = Math.abs(pad.axes[3] ?? 0) > deadzone ? (pad.axes[3] ?? 0) : 0;
-        if (Math.hypot(rx, ry) > deadzone) {
+        const rx = pad.axes[2] ?? 0;
+        const ry = pad.axes[3] ?? 0;
+        if (Math.hypot(rx, ry) > 0.16) {
           aimAngle = Math.atan2(ry, rx);
         }
 
-        // LT / L2 = reverse
         const lt = pad.buttons[6]?.value ?? 0;
-        if (lt > 0.25) {
+        if (lt > 0.2) {
           throttle = -lt;
         }
 
-        // D-Pad classic tank controls
         if (pad.buttons[12]?.pressed) throttle = 1;
         if (pad.buttons[13]?.pressed) throttle = -1;
         if (pad.buttons[14]?.pressed) steer = -1;
         if (pad.buttons[15]?.pressed) steer = 1;
 
-        // Fire on A/Cross (0), B/Circle (1), X/Square (2), RB/R1 (5), or RT/R2 trigger (7)!
         const rt = pad.buttons[7]?.value ?? 0;
         fire = Boolean(
           pad.buttons[0]?.pressed ||
             pad.buttons[1]?.pressed ||
             pad.buttons[2]?.pressed ||
             pad.buttons[5]?.pressed ||
-            rt > 0.35,
+            rt > 0.25,
         );
       }
     }
 
     const wasFiring = this.prevFire.get(tank.id) ?? false;
-    const fireJustPressed = fire && !wasFiring;
+    const fireJustPressed = latchedFire || (fire && !wasFiring);
     this.prevFire.set(tank.id, fire);
 
     return { throttle, steer, aimAngle, fire, fireJustPressed };
@@ -237,5 +261,7 @@ export class InputManager {
 
   public resetFireState(): void {
     this.prevFire.clear();
+    this.latchedFireCodes.clear();
+    this.mouseFireLatched = false;
   }
 }

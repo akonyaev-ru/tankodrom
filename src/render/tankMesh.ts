@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { TankSkin, WeaponType } from '../sim/types';
 import { getLoadedTankCatalog, HULL_TURRET_MOUNT_Y } from './tankCatalog';
+import { computeTankStats } from '../sim/tankStats';
 
 export interface TankSharedAssets {
   paintRoughnessMap: THREE.CanvasTexture;
@@ -102,7 +103,8 @@ export function buildTankMesh(
 ): TankVisual {
   const showFloorRing = options.showFloorRing ?? true;
   const showContactShadow = options.showContactShadow ?? true;
-  const scale = options.scale ?? 1.0;
+  const stats = computeTankStats(skin);
+  const scale = (options.scale ?? 1.0) * stats.visualScale;
 
   const root = new THREE.Group();
 
@@ -178,7 +180,7 @@ export function buildTankMesh(
 
   bodyTiltGroup.add(turretGroup);
 
-  // Subtle glowing headlights on front glacis
+  // Subtle glowing headlights with armored chrome bezels on front glacis
   const headLampMat = new THREE.MeshStandardMaterial({
     color: '#FEFCE8',
     emissive: '#FDE047',
@@ -186,9 +188,146 @@ export function buildTankMesh(
     roughness: 0.14,
   });
   for (const lz of [-8.2, 8.2]) {
-    const hLamp = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), headLampMat);
-    hLamp.position.set(19.2, 7.6, lz);
+    const bezel = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.2, 1.4, 12), palette.Main_Details);
+    bezel.rotation.z = Math.PI / 2;
+    bezel.position.set(18.6, 7.6, lz);
+    bodyTiltGroup.add(bezel);
+
+    const hLamp = new THREE.Mesh(new THREE.SphereGeometry(1.55, 10, 8), headLampMat);
+    hLamp.position.set(19.4, 7.6, lz);
     bodyTiltGroup.add(hLamp);
+  }
+
+  // ==================== HULL-SPECIFIC 3D HARDWARE DETAILS ====================
+  if (skin.hullStyle === 'classic') {
+    // Rear fuel jerrycans + chrome tow shackles
+    for (const tz of [-5.8, 5.8]) {
+      const hook = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.4, 8, 12), assets.chromeMat);
+      hook.position.set(19.6, 4.8, tz);
+      bodyTiltGroup.add(hook);
+    }
+    for (const jz of [-5.5, 5.5]) {
+      const can = new THREE.Mesh(new RoundedBoxGeometry(3.2, 4.8, 4.6, 1, 0.6), palette.Main_Dark);
+      can.position.set(-19.2, 8.6, jz);
+      can.castShadow = true;
+      bodyTiltGroup.add(can);
+    }
+  } else if (skin.hullStyle === 'heavy') {
+    // Heavy front ERA reactive armor blocks + reinforced steel ramming bumper!
+    const bumper = new THREE.Mesh(new RoundedBoxGeometry(2.4, 3.2, 23.5, 1, 0.7), palette.Main_Details);
+    bumper.position.set(20.6, 4.6, 0);
+    bumper.castShadow = true;
+    bodyTiltGroup.add(bumper);
+
+    for (const ez of [-6.8, -2.3, 2.3, 6.8]) {
+      const era = new THREE.Mesh(new RoundedBoxGeometry(3.2, 2.4, 3.8, 1, 0.5), palette.Main_Light);
+      era.position.set(17.2, 9.6, ez);
+      era.rotation.z = -0.38;
+      era.castShadow = true;
+      bodyTiltGroup.add(era);
+    }
+    // Dual turret smoke-grenade launcher banks
+    for (const sz of [-7.5, 7.5]) {
+      for (let g = 0; g < 3; g++) {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 3.2, 8), palette.Main_Details);
+        tube.rotation.z = -0.6;
+        tube.position.set(2.5 + g * 1.4, 6.8, sz);
+        turretGroup.add(tube);
+      }
+    }
+  } else if (skin.hullStyle === 'assault') {
+    // Sleek twin turbocharger intake scoops + glowing rear boost thruster nozzles!
+    const glowVentMat = new THREE.MeshStandardMaterial({
+      color: '#FEF3C7',
+      emissive: '#F59E0B',
+      emissiveIntensity: 2.2,
+      roughness: 0.18,
+    });
+    for (const sz of [-5.8, 5.8]) {
+      const scoop = new THREE.Mesh(new RoundedBoxGeometry(9.5, 3.2, 4.2, 2, 0.9), palette.Main_Light);
+      scoop.position.set(-10.5, 10.6, sz);
+      scoop.castShadow = true;
+      bodyTiltGroup.add(scoop);
+
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.6, 3.8, 12), assets.chromeMat);
+      nozzle.rotation.z = Math.PI / 2;
+      nozzle.position.set(-20.4, 6.8, sz);
+      bodyTiltGroup.add(nozzle);
+
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.6, 10), glowVentMat);
+      core.rotation.z = Math.PI / 2;
+      core.position.set(-22.2, 6.8, sz);
+      bodyTiltGroup.add(core);
+    }
+  } else if (skin.hullStyle === 'modern') {
+    // Tactical laser optics pod with glowing cyan sensor + rear turret bustle rack!
+    const cyanLensMat = new THREE.MeshStandardMaterial({
+      color: '#E0F2FE',
+      emissive: '#06B6D4',
+      emissiveIntensity: 3.0,
+      roughness: 0.1,
+    });
+    const pod = new THREE.Mesh(new RoundedBoxGeometry(5.5, 3.4, 4.4, 1, 0.7), palette.Main_Details);
+    pod.position.set(4.5, 7.6, -6.2);
+    pod.castShadow = true;
+    turretGroup.add(pod);
+
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(1.3, 10, 8), cyanLensMat);
+    lens.position.set(7.2, 7.6, -6.2);
+    turretGroup.add(lens);
+
+    const bustle = new THREE.Mesh(new RoundedBoxGeometry(6.5, 3.8, 13.5, 1, 0.7), palette.Main_Dark);
+    bustle.position.set(-9.5, 5.2, 0);
+    bustle.castShadow = true;
+    turretGroup.add(bustle);
+  }
+
+  // ==================== TURRET-SPECIFIC 3D BARREL DETAILS ====================
+  if (skin.turretStyle === 'heavy') {
+    const heavyBrake = new THREE.Mesh(new RoundedBoxGeometry(4.6, 4.2, 5.2, 1, 0.8), palette.Main_Details);
+    heavyBrake.position.set(27.5, 2.4, 0);
+    heavyBrake.castShadow = true;
+    barrelGroup.add(heavyBrake);
+  } else if (skin.turretStyle === 'assault') {
+    // Rapid-fire ammo drum + cooling shroud collars
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 4.6, 14), palette.Main_Details);
+    drum.rotation.x = Math.PI / 2;
+    drum.position.set(2, 5.6, 6.2);
+    drum.castShadow = true;
+    turretGroup.add(drum);
+  } else if (skin.turretStyle === 'modern') {
+    // Thermal sniper barrel sleeve + red laser designator diode
+    const laserDotMat = new THREE.MeshStandardMaterial({
+      color: '#FECACA',
+      emissive: '#EF4444',
+      emissiveIntensity: 3.4,
+      roughness: 0.12,
+    });
+    const designator = new THREE.Mesh(new THREE.SphereGeometry(1.15, 8, 8), laserDotMat);
+    designator.position.set(16.5, 4.8, 2.8);
+    barrelGroup.add(designator);
+  }
+
+  // ==================== TRACK-SPECIFIC 3D DETAILS ====================
+  if (skin.trackStyle === 'armored') {
+    // Bolted ERA blocks along both armored side-skirts
+    for (const side of [-1, 1] as const) {
+      for (const bx of [-12, -4, 4, 12]) {
+        const plate = new THREE.Mesh(new RoundedBoxGeometry(6.4, 3.6, 1.2, 1, 0.35), palette.Main_Details);
+        plate.position.set(bx, 5.2, side * 15.8);
+        bodyTiltGroup.add(plate);
+      }
+    }
+  } else if (skin.trackStyle === 'wide') {
+    // Rugged chrome drive-sprocket hubcaps on outer wide tracks
+    for (const side of [-1, 1] as const) {
+      for (const wx of [-15.5, 15.5]) {
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 1.0, 12), assets.chromeMat);
+        hub.rotation.x = Math.PI / 2;
+        hub.position.set(wx, 4.0, side * 15.6);
+        bodyTiltGroup.add(hub);
+      }
+    }
   }
 
   // Twin golden Turbo Afterburner flames (flare out of rear exhaust when boosted!)

@@ -4,6 +4,12 @@ import './style.css';
 import { Simulation, WEAPON_LABELS } from './sim/engine';
 import { FIXED_DT, NITRO_DURATION, type ControlScheme, type PlayerConfig, type TankInput } from './sim/types';
 import { COLOR_PRESETS, HULL_STYLES, makeSkin, TRACK_STYLES, TURRET_STYLES } from './sim/skins';
+import {
+  computeTankStats,
+  HULL_PERK_SUMMARY,
+  TRACK_PERK_SUMMARY,
+  TURRET_PERK_SUMMARY,
+} from './sim/tankStats';
 import { ToyDioramaRenderer } from './render/renderer';
 import { GarageTankPreview } from './render/garagePreview';
 import { preloadTankCatalog } from './render/tankCatalog';
@@ -49,6 +55,7 @@ const btnOpenKeyTester = document.getElementById('btnOpenKeyTester') as HTMLButt
 
 const garageDialog = document.getElementById('garageDialog') as HTMLDialogElement;
 const garage3dStageEl = document.getElementById('garage3dStage')!;
+const garageStatsPanelEl = document.getElementById('garageStatsPanel')!;
 const btnGarageRecoil = document.getElementById('btnGarageRecoil') as HTMLButtonElement;
 const garageControlsEl = document.getElementById('garageControls')!;
 const garagePlayerTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('#garagePlayerTabs [data-slot]'));
@@ -251,17 +258,64 @@ function renderGarage(celebrate = false): void {
   if (garageDialog.open || garagePreview) {
     ensureGaragePreview().setSkin(skin, celebrate);
   }
+  const stats = computeTankStats(skin);
+
+  // Render live Apple Glass stat bars & active perk badges under the 3D tank preview
+  garageStatsPanelEl.innerHTML = '';
+  const barsGrid = document.createElement('div');
+  barsGrid.className = 'stat-bars-grid';
+  const statDefs: Array<{ label: string; val: number }> = [
+    { label: 'Скорость', val: stats.bars.speed },
+    { label: 'Манёвренность', val: stats.bars.agility },
+    { label: 'Огневая мощь', val: stats.bars.firepower },
+    { label: 'Броня', val: stats.bars.armor },
+  ];
+  for (const sd of statDefs) {
+    const row = document.createElement('div');
+    row.className = 'stat-row';
+    const head = document.createElement('div');
+    head.className = 'stat-row-head';
+    head.innerHTML = `<span>${sd.label}</span><span class="tabular-nums">${sd.val}</span>`;
+    const track = document.createElement('div');
+    track.className = 'stat-track';
+    const fill = document.createElement('div');
+    fill.className = 'stat-fill';
+    fill.style.width = `${sd.val}%`;
+    track.appendChild(fill);
+    row.append(head, track);
+    barsGrid.appendChild(row);
+  }
+  const perksRow = document.createElement('div');
+  perksRow.className = 'perk-pills-row';
+  for (const pk of stats.perks) {
+    const pill = document.createElement('span');
+    pill.className = 'perk-pill';
+    pill.textContent = pk;
+    perksRow.appendChild(pill);
+  }
+  garageStatsPanelEl.append(barsGrid, perksRow);
+
   garageControlsEl.innerHTML = '';
 
   const buildGroup = (
     title: string,
+    perkSummary: string | null,
     items: Array<{ label: string; active: boolean; dotHex?: string; onClick: () => void }>,
   ) => {
     const wrap = document.createElement('div');
     wrap.className = 'garage-group';
+    const head = document.createElement('div');
+    head.className = 'garage-section-head';
     const h = document.createElement('h2');
     h.className = 'garage-section-title';
     h.textContent = title;
+    head.appendChild(h);
+    if (perkSummary) {
+      const p = document.createElement('span');
+      p.className = 'garage-section-perk';
+      p.textContent = perkSummary;
+      head.appendChild(p);
+    }
     const row = document.createElement('div');
     row.className = 'swatch-grid';
 
@@ -280,12 +334,13 @@ function renderGarage(celebrate = false): void {
       btn.addEventListener('click', item.onClick);
       row.appendChild(btn);
     }
-    wrap.append(h, row);
+    wrap.append(head, row);
     garageControlsEl.appendChild(wrap);
   };
 
   buildGroup(
     'Окраска корпуса',
+    null,
     COLOR_PRESETS.map((c) => ({
       label: c.label,
       dotHex: c.bodyHex,
@@ -308,6 +363,7 @@ function renderGarage(celebrate = false): void {
 
   buildGroup(
     '3D-корпус',
+    HULL_PERK_SUMMARY[skin.hullStyle],
     HULL_STYLES.map((h) => ({
       label: h.label,
       active: skin.hullStyle === h.id,
@@ -322,6 +378,7 @@ function renderGarage(celebrate = false): void {
 
   buildGroup(
     'Башня и орудие',
+    TURRET_PERK_SUMMARY[skin.turretStyle],
     TURRET_STYLES.map((t) => ({
       label: t.label,
       active: skin.turretStyle === t.id,
@@ -336,6 +393,7 @@ function renderGarage(celebrate = false): void {
 
   buildGroup(
     'Гусеницы',
+    TRACK_PERK_SUMMARY[skin.trackStyle],
     TRACK_STYLES.map((tr) => ({
       label: tr.label,
       active: skin.trackStyle === tr.id,
@@ -673,6 +731,7 @@ let accumulator = 0;
 let hudTick = 0;
 let gamepadPollTick = 0;
 let lastGamepadCount = -1;
+const prevTankPoses = new Map<number, { x: number; y: number; angle: number }>();
 
 function frame(now: number): void {
   const frameDt = Math.min((now - lastTime) / 1000, 0.05);
@@ -695,6 +754,9 @@ function frame(now: number): void {
   if (shouldSimulate) {
     accumulator += frameDt;
     while (accumulator >= FIXED_DT) {
+      for (const t of sim.state.tanks) {
+        prevTankPoses.set(t.id, { x: t.x, y: t.y, angle: t.angle });
+      }
       const inputs = new Map<number, TankInput>();
       for (let i = 0; i < sim.state.tanks.length; i++) {
         const tank = sim.state.tanks[i]!;
@@ -716,11 +778,13 @@ function frame(now: number): void {
     for (const c of sim.state.crates) c.bobPhase += frameDt * 3.2;
   }
 
+  // Include both Laser pickups AND Modern MBT hulls with built-in 1-bounce tactical sight!
   const laserPreviews = sim.state.tanks
-    .filter((t) => t.alive && t.weapon === 'laser')
+    .filter((t) => t.alive && (t.weapon === 'laser' || computeTankStats(t.skin).tacticalAimBounces > 0))
     .map((t) => ({ points: sim.getLaserPreview(t), color: t.skin.accentHex }));
 
-  renderer.render(sim.state, laserPreviews, frameDt);
+  const interpAlpha = shouldSimulate ? Math.max(0, Math.min(1, accumulator / FIXED_DT)) : 1;
+  renderer.render(sim.state, laserPreviews, frameDt, shouldSimulate ? prevTankPoses : undefined, interpAlpha);
 
   hudTick += frameDt;
   if (hudTick >= 0.08) {

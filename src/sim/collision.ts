@@ -7,6 +7,7 @@ import {
   type TankState,
   type Portal,
 } from './types';
+import { computeTankStats } from './tankStats';
 
 export interface WallSegment {
   horiz: boolean;
@@ -245,8 +246,9 @@ export function sweepCircleVsTankOBB(
   const ldx = dx * cos + dy * sin;
   const ldy = -dx * sin + dy * cos;
 
-  const hx = TANK_HALF_LEN + projRadius - 1.5; // slight forgiving margin
-  const hy = TANK_HALF_WID + projRadius - 1.5;
+  const scale = computeTankStats(tank.skin).hitboxScale;
+  const hx = TANK_HALF_LEN * scale + projRadius - 1.5; // slight forgiving margin
+  const hy = TANK_HALF_WID * scale + projRadius - 1.5;
 
   let tMin = 0;
   let tMax = 1;
@@ -511,8 +513,11 @@ export function traceRay(
  * Provides smooth corner sliding and rotation nudge so turning near walls never snags.
  */
 export function resolveTankWalls(maze: Maze, tank: TankState): boolean {
-  const pad = maze.wallHalf + TANK_CAPSULE_RADIUS;
-  const maxReach = TANK_CAPSULE_SPINE + pad + 4;
+  const scale = computeTankStats(tank.skin).hitboxScale;
+  const capRadius = TANK_CAPSULE_RADIUS * scale;
+  const capSpine = TANK_CAPSULE_SPINE * scale;
+  const pad = maze.wallHalf + capRadius;
+  const maxReach = capSpine + pad + 4;
   const walls = queryNearbyWalls(
     maze,
     tank.x - maxReach,
@@ -525,7 +530,7 @@ export function resolveTankWalls(maze: Maze, tank: TankState): boolean {
   let collided = false;
   const cos = Math.cos(tank.angle);
   const sin = Math.sin(tank.angle);
-  const offsets = [-TANK_CAPSULE_SPINE, 0, TANK_CAPSULE_SPINE];
+  const offsets = [-capSpine, 0, capSpine];
 
   // 3 solver iterations cleanly handle tight corners
   for (let iter = 0; iter < 3; iter++) {
@@ -569,7 +574,7 @@ export function resolveTankWalls(maze: Maze, tank: TankState): boolean {
   }
 
   // Hard clamp inside outer arena boundaries
-  const minBound = maze.wallHalf + TANK_CAPSULE_RADIUS + 0.5;
+  const minBound = maze.wallHalf + capRadius + 0.5;
   const maxX = maze.cols * maze.cellSize - minBound;
   const maxY = maze.rows * maze.cellSize - minBound;
   tank.x = Math.max(minBound, Math.min(maxX, tank.x));
@@ -581,7 +586,9 @@ export function resolveTankWalls(maze: Maze, tank: TankState): boolean {
 /** Resolves elastic separation between two alive tanks so they never overlap or glue together. */
 export function resolveTankPair(a: TankState, b: TankState): void {
   if (!a.alive || !b.alive) return;
-  const minDist = (TANK_CAPSULE_RADIUS + 2) * 2;
+  const rA = TANK_CAPSULE_RADIUS * computeTankStats(a.skin).hitboxScale + 2;
+  const rB = TANK_CAPSULE_RADIUS * computeTankStats(b.skin).hitboxScale + 2;
+  const minDist = rA + rB;
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const d2 = dx * dx + dy * dy;
